@@ -1,6 +1,6 @@
 const CACHE = "virda-video-offline-v4";
 const SHELL = ["/", "/static/style.css", "/static/app.js", "/static/offline-store.js",
-               "/static/media-export.js", "/manifest.webmanifest"];
+               "/static/media-export.js", "/static/icon.svg", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
 });

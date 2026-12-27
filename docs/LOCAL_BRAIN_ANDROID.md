@@ -12,7 +12,7 @@
 
 1. Установи Termux из F-Droid или официального репозитория Termux. Не используй устаревшую сборку из Google Play.
 2. Открой Termux и выполни команды ниже. Сборка может занять время и нагревать телефон; лучше подключить питание, снять тяжёлую нагрузку и дать устройству остывать. Не запускай сборку, если телефон уже горячий.
-3. Распакуй Virda-проект в домашнюю папку Termux, чтобы появился каталог `~/virda-video-ai-studio` с `scripts/`.
+3. Если проект уже находится в `~/virda-video-ai-studio`, пропусти распаковку архива. Иначе распакуй актуальный архив проекта так, чтобы появился каталог `~/virda-video-ai-studio` с `scripts/`.
 
 ### Шаг A — сборка llama.cpp
 
@@ -96,12 +96,6 @@ bash scripts/start_virda_termux.sh
 
 Затем открой `http://127.0.0.1:8000` в браузере телефона. Если Android завершит процессы Termux, оба сервера придётся запустить снова.
 
-## Termux compatibility note (Python 3.13)
+## Совместимость с Termux
 
-The Android Termux profile pins Pydantic v1 to avoid the Rust-based
-`pydantic-core` build required by Pydantic v2 on Android. The app uses
-`BaseModel.dict()` for compatibility. Do not upgrade pip from inside the
-Termux launcher; Termux owns its pip package.
-
-
-Совместимость зависимостей: `requirements.txt` закрепляет Pydantic 1.10.22, а FastAPI-модели используют `.dict(). Это избегает сборки нативного `pydantic-core` в Termux. Версии зависимостей должны устанавливаться из файла проекта; не обновляй их вручную до несовместимого major-релиза.
+Проект закрепляет Pydantic 1.x и использует `BaseModel.dict()`, чтобы не требовать сборку Rust-компонента `pydantic-core` при установке на Termux. Скрипт запуска не обновляет pip отдельно: пакетным менеджером Python в Termux должен управлять сам Termux. Устанавливай версии зависимостей из `requirements.txt`.
