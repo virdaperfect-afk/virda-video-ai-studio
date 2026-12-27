@@ -38,4 +38,6 @@ jobs:
       - name: Compile Python files
         run: python -m compileall -q app tests
       - name: Run test suite
+        env:
+          PYTHONPATH: .
         run: pytest -q
