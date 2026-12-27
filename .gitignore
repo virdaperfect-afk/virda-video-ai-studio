@@ -1,0 +1,33 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*.sqlite*
+*.db
+node_modules/
+.cache/
+.DS_Store
+
+# Local backups and generated data
+app_backup_*/
+*.db
+*.db-*
+*.sqlite*
+logs/
+app/media/test/
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# Backup files
+*.backup*
+*.before_*
+*.bak
+*.old
+*.log

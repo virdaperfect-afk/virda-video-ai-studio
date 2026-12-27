@@ -1,0 +1,90 @@
+import pytest
+from fastapi.testclient import TestClient
+import app.main as main
+
+@pytest.fixture(autouse=True)
+def isolated_database(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DB_PATH", tmp_path / "virda-test.db")
+
+def test_health():
+    with TestClient(main.app) as client:
+        r = client.get("/api/health")
+        assert r.status_code == 200
+        assert r.json()["status"] == "ok"
+        assert r.json()["autonomous_director"] == "local planning queue"
+        assert r.json()["mode"] == "android_offline_first"
+
+def test_index():
+    with TestClient(main.app) as client:
+        r = client.get("/")
+        assert r.status_code == 200
+        assert "Virda Video AI Studio" in r.text
+        assert "startProduction" in r.text
+
+def test_projects():
+    with TestClient(main.app) as client:
+        r = client.get("/api/projects")
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
+
+def test_autonomous_production_requires_workflows():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        r = client.post(f"/api/projects/{project_id}/production/start")
+        assert r.status_code == 400
+        assert "workflow" in r.json()["detail"].lower()
+
+def test_autonomous_production_creates_persistent_run():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+        payload = {
+            "title": shot["title"], "prompt": shot["prompt"],
+            "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+            "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+            "prompt_node_id": "6", "prompt_input_key": "text"
+        }
+        assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start")
+        assert run.status_code == 200
+        data = run.json()
+        assert data["status"] == "queued"
+        assert len(data["tasks"]) >= 1
+        assert client.get(f"/api/production/{data['id']}").status_code == 200
+
+
+def test_confirmed_device_profile():
+    with TestClient(main.app) as client:
+        r = client.get("/api/device/profile")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "confirmed_from_user_screenshot"
+        assert data["ram_gb_physical"] == 12
+        assert data["ram_extension_gb_storage_based"] == 4
+        assert data["device_model_code"] == "2312FPCA6G"
+
+def test_brain_config_rejects_non_local_endpoint():
+    with TestClient(main.app) as client:
+        r = client.put("/api/brain/config", json={"url": "https://example.com"})
+        assert r.status_code == 400
+        assert "локальный" in r.json()["detail"].lower()
+
+def test_brain_config_accepts_loopback_only():
+    with TestClient(main.app) as client:
+        r = client.put("/api/brain/config", json={"url": "http://127.0.0.1:8080"})
+        assert r.status_code == 200
+        assert r.json()["cloud_fallback"] is False
+
+def test_brain_status_reports_missing_local_runtime():
+    with TestClient(main.app) as client:
+        r = client.get("/api/brain/status")
+        assert r.status_code == 200
+        assert r.json()["available"] is False
+        assert r.json()["cloud_fallback"] is False
+
+def test_director_tab_is_present():
+    with TestClient(main.app) as client:
+        r = client.get("/")
+        assert r.status_code == 200
+        assert 'id="director"' in r.text
+        assert 'createFilmPlan' in r.text

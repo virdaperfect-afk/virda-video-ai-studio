@@ -1,0 +1,92 @@
+let projects=[],currentProject=null;
+const $=id=>document.getElementById(id);
+let offlineMode=true; // Android-first: use IndexedDB by default, never depend on network for project data.
+async function api(url,opts={}){
+  if(offlineMode) return VirdaOffline.route(url,opts);
+  let r; try { r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts}); } catch(e) { offlineMode=true; await VirdaOffline.seed(); toast("Офлайн-режим: данные сохраняются на этом устройстве"); return VirdaOffline.route(url,opts); }
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||"Ошибка запроса");return d;
+}
+function toast(t){$("toast").textContent=t;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2800)}
+function tab(n){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.id===n));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.tab===n));$("pageTitle").textContent={studio:"Студия создания видео",projects:"Мои проекты",settings:"Настройки",director:"Режиссёр ИИ"}[n]}
+document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{tab(b.dataset.tab);if(b.dataset.tab==="projects")renderProjects()});
+async function loadProjects(){projects=await api("/api/projects");if(!currentProject||!projects.some(p=>p.id===currentProject.id))currentProject=projects[0];await renderStudio()}
+async function renderStudio(){if(!currentProject)return;$("projectTitle").textContent=currentProject.title;const shots=await api(`/api/projects/${currentProject.id}/shots`);$("sceneCount").textContent=`${shots.length} сцен`;const wrap=$("shots");wrap.innerHTML="";shots.forEach((s,i)=>{const el=document.createElement("article");el.className="shot";el.innerHTML=`<div class="shot-top"><span class="shot-num">СЦЕНА ${String(i+1).padStart(2,"0")}</span><span class="pill">${s.duration} сек · ${s.aspect_ratio}</span></div><h3></h3><p></p><div class="shot-actions"><button class="small-btn generate">▶ Генерировать</button><button class="small-btn edit">Настроить</button><button class="small-btn delete">Удалить</button></div><div class="message"></div>`;el.querySelector("h3").textContent=s.title;el.querySelector("p").textContent=s.prompt;el.querySelector(".generate").onclick=()=>generateShot(s,el);el.querySelector(".edit").onclick=()=>openShot(s);el.querySelector(".delete").onclick=async()=>{if(confirm("Удалить сцену?")){await api(`/api/shots/${s.id}`,{method:"DELETE"});renderStudio()}};wrap.append(el)});await refreshProduction()}
+let activeRun=null,productionTimer=null;
+async function refreshProduction(){if(!currentProject)return;try{const run=await api(`/api/projects/${currentProject.id}/production/latest`);if(!run){$("productionStatus").textContent="Автономный режим готов к запуску.";return}activeRun=run.id;const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=run.status==="waiting_engine"?`План сохранён локально · ${run.tasks.length} сцен ожидают установки видеодвижка.`:`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(["queued","running"].includes(run.status))startProductionPolling()}catch(e){$("productionStatus").textContent=e.message}}
+function startProductionPolling(){if(productionTimer)clearInterval(productionTimer);productionTimer=setInterval(async()=>{if(!activeRun)return;try{const run=await api(`/api/production/${activeRun}`);const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(!["queued","running"].includes(run.status)){clearInterval(productionTimer);productionTimer=null}}catch(e){$("productionStatus").textContent=e.message}},6000)}
+$("startProduction").onclick=async()=>{if(!currentProject)return;const b=$("startProduction");b.disabled=true;try{const run=await api(`/api/projects/${currentProject.id}/production/start`,{method:"POST"});activeRun=run.id;await refreshProduction();startProductionPolling();toast("Локальный план создан. Для рендера нужен видеодвижок на устройстве.")}catch(e){$("productionStatus").textContent=e.message}finally{b.disabled=false}};
+let editing=null;
+function openShot(s=null){editing=s;$("modalTitle").textContent=s?"Настроить сцену":"Добавить сцену";$("shotTitle").value=s?.title||"";$("shotPrompt").value=s?.prompt||"";$("shotDuration").value=s?.duration||5;$("shotRatio").value=s?.aspect_ratio||"16:9";$("modalMsg").textContent="";$("modal").classList.remove("hidden")}
+$("closeModal").onclick=()=>$("modal").classList.add("hidden");$("addShot").onclick=()=>openShot();
+$("saveShot").onclick=async()=>{try{const d={title:$("shotTitle").value,prompt:$("shotPrompt").value,duration:+$("shotDuration").value,aspect_ratio:$("shotRatio").value};await api(editing?`/api/shots/${editing.id}`:`/api/projects/${currentProject.id}/shots`,{method:editing?"PUT":"POST",body:JSON.stringify(d)});$("modal").classList.add("hidden");await renderStudio();toast("Сцена сохранена")}catch(e){$("modalMsg").textContent=e.message}};
+async function generateShot(s,el){if(offlineMode){const msg=el.querySelector(".message");msg.textContent="Сцена сохранена локально. Для генерации нужно установить совместимый локальный AI-видеодвижок; сейчас он не подключён.";return}if(!s.workflow){toast("Добавь API workflow в настройках сцены");openShot(s);return}const msg=el.querySelector(".message");try{msg.textContent="Отправляю в облачный генератор...";const job=await api(`/api/shots/${s.id}/generate`,{method:"POST",body:JSON.stringify({workflow:s.workflow,prompt_node_id:s.prompt_node_id,prompt_input_key:s.prompt_input_key,prompt:s.prompt})});msg.textContent="Задача запущена";let n=0;const timer=setInterval(async()=>{try{const st=await api(`/api/jobs/${job.job_id}`);msg.textContent=`Статус: ${st.status}`+(st.outputs?.length?` · Файлов: ${st.outputs.length}`:"");if(st.status==="completed"||++n>120)clearInterval(timer)}catch(e){clearInterval(timer);msg.textContent=e.message}},5000)}catch(e){msg.textContent=e.message}}
+$("newProject").onclick=async()=>{const title=prompt("Название проекта");if(!title)return;try{currentProject=await api("/api/projects",{method:"POST",body:JSON.stringify({title,description:""})});await loadProjects();toast("Проект создан")}catch(e){toast(e.message)}};
+async function renderProjects(){const list=$("projectList");list.innerHTML="";projects=await api("/api/projects");projects.forEach(p=>{const el=document.createElement("div");el.className="project-card";el.innerHTML='<div class="eyebrow">VIRDA PROJECT</div><h3></h3><p class="muted">Открыть проект →</p>';el.querySelector("h3").textContent=p.title;el.onclick=async()=>{currentProject=p;tab("studio");await renderStudio()};list.append(el)})}
+$("saveSettings").onclick=async()=>{try{await api("/api/settings",{method:"PUT",body:JSON.stringify({mode:"offline"})});$("settingsMsg").textContent="Локальное хранилище доступно. Проекты сохраняются на устройстве."}catch(e){$("settingsMsg").textContent=e.message}};
+async function loadSettings(){await api("/api/settings");}
+(async()=>{try{await VirdaOffline.seed();await loadProjects();await loadSettings()}catch(e){toast(e.message)}})();
+
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}
+
+// Local Brain: same-device only. This deliberately bypasses IndexedDB routing for model calls,
+// but calls only this app's localhost backend, which itself allows only loopback model URLs.
+async function brainApi(path, payload) {
+  const response = await fetch(path, {method: payload ? "POST" : "GET", headers: {"Content-Type":"application/json"}, body: payload ? JSON.stringify(payload) : undefined});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Локальный мозг недоступен");
+  return data;
+}
+async function refreshBrainStatus() {
+  const status = $("brainStatus"); if (!status) return;
+  try { const s = await brainApi("/api/brain/status"); status.textContent = s.available ? "Локальная модель подключена · облако отключено" : "Модель не запущена · облако отключено"; }
+  catch(e) { status.textContent = "Локальный runtime пока не настроен"; }
+}
+let lastGeneratedPlan = null;
+function renderGeneratedPlan(plan) {
+  const host = $("brainOutput"); host.innerHTML = "";
+  const heading = document.createElement("h3"); heading.textContent = plan.title || "Сценарный план"; host.append(heading);
+  const logline = document.createElement("p"); logline.textContent = plan.logline || ""; host.append(logline);
+  if (plan.characters?.length) {
+    const chTitle = document.createElement("h3"); chTitle.textContent = "Персонажи"; host.append(chTitle);
+    plan.characters.forEach(c => { const p=document.createElement("p"); p.textContent=`${c.name}: ${c.description}`; host.append(p); });
+  }
+  const scenesTitle=document.createElement("h3"); scenesTitle.textContent=`Сцены (${plan.scenes.length})`; host.append(scenesTitle);
+  plan.scenes.forEach(scene => {
+    const card=document.createElement("article"); card.className="shot";
+    const h=document.createElement("h3"); h.textContent=`${scene.number}. ${scene.title}`; card.append(h);
+    const fields=[['Событие',scene.purpose],['Изображение',scene.visual_prompt],['Камера',scene.camera],['Звук',scene.sound],['Длительность',`${scene.duration_seconds} сек.`]];
+    fields.forEach(([label,value])=>{const p=document.createElement("p");p.textContent=`${label}: ${value}`;card.append(p)});
+    host.append(card);
+  });
+  const save=document.createElement("button"); save.className="primary full"; save.textContent="Сохранить все сцены в текущий проект";
+  save.onclick=async()=>{
+    if(!currentProject){toast("Сначала создай или выбери проект");return;}
+    save.disabled=true; save.textContent="Сохраняю сцены…";
+    try {
+      for(const scene of plan.scenes){
+        const characterBible=(plan.characters||[]).map(c=>`${c.name}: ${c.description}`).join("\n");
+        const prompt=[scene.purpose,`Визуальное описание: ${scene.visual_prompt}`,`Камера: ${scene.camera}`,`Звук: ${scene.sound}`,characterBible?`Постоянство персонажей:\n${characterBible}`:""] .filter(Boolean).join("\n\n");
+        await api(`/api/projects/${currentProject.id}/shots`,{method:"POST",body:JSON.stringify({title:scene.title,prompt,duration:Math.max(1,Math.min(60,scene.duration_seconds)),aspect_ratio:"16:9"})});
+      }
+      await renderStudio(); toast(`В проект добавлено сцен: ${plan.scenes.length}`); save.textContent="Сцены сохранены";
+    } catch(e){save.disabled=false;save.textContent="Повторить сохранение";toast(e.message)}
+  };
+  host.append(save);
+}
+$("createFilmPlan")?.addEventListener("click", async () => {
+  const idea = $("filmIdea").value.trim(); if (idea.length < 5) { $("brainOutput").textContent = "Опиши идею хотя бы несколькими словами."; return; }
+  const b = $("createFilmPlan"); b.disabled = true; $("brainOutput").textContent = "Virda Director обращается к локальной модели…";
+  try {
+    const r = await brainApi("/api/brain/plan", {idea, genre: $("filmGenre").value, duration_minutes: 3, scene_count: Math.max(2,Math.min(20,+$("filmScenes").value||6))});
+    if(!r.validated || !r.plan || !Array.isArray(r.plan.scenes)) throw new Error("Сценарий не прошёл проверку структуры");
+    lastGeneratedPlan=r.plan; renderGeneratedPlan(r.plan);
+  }
+  catch(e) { $("brainOutput").textContent = e.message + "\n\nПроверь локальный llama.cpp runtime и повтори запрос. Облачный fallback отключён."; }
+  finally { b.disabled = false; }
+});
+$("saveBrainConfig")?.addEventListener("click", async () => {
+  try { const r = await fetch("/api/brain/config", {method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:$("brainUrl").value.trim()})}); const d=await r.json(); if(!r.ok) throw new Error(d.detail); $("brainConfigMsg").textContent="Сохранён локальный адрес: "+d.url; await refreshBrainStatus(); }
+  catch(e) { $("brainConfigMsg").textContent=e.message; }
+});
+$("checkBrain")?.addEventListener("click", refreshBrainStatus);
+refreshBrainStatus();
