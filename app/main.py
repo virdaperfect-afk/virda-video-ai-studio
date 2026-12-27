@@ -2,6 +2,7 @@ from __future__ import annotations
 import asyncio, json, os, sqlite3, time, uuid
 from pathlib import Path
 import httpx
+from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,16 +38,54 @@ def init_db():
             max_attempts INTEGER NOT NULL DEFAULT 2, prompt_id TEXT DEFAULT '',
             outputs TEXT DEFAULT '[]', error TEXT DEFAULT '',
             created_at REAL NOT NULL, updated_at REAL NOT NULL,
+            started_at REAL NOT NULL DEFAULT 0,
             FOREIGN KEY(run_id) REFERENCES production_runs(id) ON DELETE CASCADE,
             FOREIGN KEY(shot_id) REFERENCES shots(id) ON DELETE CASCADE
         );
         """)
+        task_columns = {row["name"] for row in con.execute("PRAGMA table_info(production_tasks)")}
+        if "started_at" not in task_columns:
+            con.execute("ALTER TABLE production_tasks ADD COLUMN started_at REAL NOT NULL DEFAULT 0")
         if not con.execute("SELECT 1 FROM projects LIMIT 1").fetchone():
             pid = str(uuid.uuid4())
             con.execute("INSERT INTO projects VALUES(?,?,?,?)",(pid,"Мой первый фильм","Первый проект Virda Video AI",time.time()))
             con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,created_at) VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),pid,"Первая сцена","Кинематографичный общий план горного озера на рассвете, туман, плавное движение камеры",5,"16:9",time.time()))
 
 _director_task: asyncio.Task | None = None
+DIRECTOR_TASK_TIMEOUT_SECONDS = max(60, int(os.getenv("VIRDA_DIRECTOR_TIMEOUT_SECONDS", "1800")))
+
+
+def _comfy_terminal_error(history: dict) -> str | None:
+    status = history.get("status") if isinstance(history, dict) else None
+    if not isinstance(status, dict):
+        return None
+    status_name = str(status.get("status_str", "")).lower()
+    messages = status.get("messages", [])
+    failed = status_name in {"error", "failed", "failure"}
+    if status.get("completed") is True and not history.get("outputs"):
+        failed = True
+    if not failed:
+        return None
+    detail = json.dumps(messages, ensure_ascii=False) if messages else (
+        status_name or "ComfyUI завершил задачу без выходных файлов")
+    return detail[:900]
+
+
+def normalize_local_llm_url(value: str) -> str:
+    raw = value.strip().rstrip("/")
+    try:
+        parsed = urlsplit(raw)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Некорректный порт локальной модели") from exc
+    if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}
+            or parsed.username is not None or parsed.password is not None
+            or parsed.path not in {"", "/"} or parsed.query or parsed.fragment):
+        raise ValueError("Разрешён только HTTP-адрес localhost или 127.0.0.1 без пути и параметров")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("Порт должен быть в диапазоне 1–65535")
+    host = parsed.hostname.lower()
+    return f"http://{host}:{port}" if port is not None else f"http://{host}"
 
 @app.on_event("startup")
 async def startup():
@@ -85,6 +124,15 @@ async def director_tick():
             WHERE t.status IN ('queued','running') ORDER BY t.created_at LIMIT 1""").fetchone()
     if not task:
         return
+    now = time.time()
+    if task["status"] == "running":
+        started_at = task["started_at"] or task["created_at"]
+        if now - started_at > DIRECTOR_TASK_TIMEOUT_SECONDS:
+            with db() as con:
+                con.execute("UPDATE production_tasks SET status='failed',error=?,updated_at=? WHERE id=?",
+                            ("Истёк лимит времени ожидания ComfyUI", now, task["id"]))
+            refresh_run(task["run_id"])
+            return
     base,key=load_settings()
     if not base:
         return
@@ -108,8 +156,9 @@ async def director_tick():
             prompt_id=result.get("prompt_id")
             if not prompt_id: raise ValueError("ComfyUI не вернул prompt_id")
             with db() as con:
-                con.execute("UPDATE production_tasks SET status='running',prompt_id=?,attempts=attempts+1,updated_at=? WHERE id=?",
-                            (prompt_id,time.time(),task["id"]))
+                submitted_at = time.time()
+                con.execute("UPDATE production_tasks SET status='running',prompt_id=?,attempts=attempts+1,started_at=?,updated_at=? WHERE id=?",
+                            (prompt_id, submitted_at, submitted_at, task["id"]))
         except Exception as exc:
             next_attempt=task["attempts"]+1
             retry=(not isinstance(exc,ValueError) and next_attempt < task["max_attempts"])
@@ -123,6 +172,13 @@ async def director_tick():
         async with httpx.AsyncClient(timeout=20) as client:
             response=await client.get(f"{base}/history/{task['prompt_id']}",headers=headers)
             response.raise_for_status(); history=response.json().get(task["prompt_id"],{})
+        terminal_error = _comfy_terminal_error(history)
+        if terminal_error:
+            with db() as con:
+                con.execute("UPDATE production_tasks SET status='failed',error=?,updated_at=? WHERE id=?",
+                            (terminal_error, time.time(), task["id"]))
+            refresh_run(task["run_id"])
+            return
         outputs=[]
         for node_output in history.get("outputs",{}).values():
             for kind in ("videos","gifs","images"):
@@ -195,7 +251,11 @@ async def brain_status():
     """Check only the local on-device inference server; never falls back to cloud."""
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key='local_llm_url'").fetchone()
-    base = (row["value"] if row else "http://127.0.0.1:8080").rstrip("/")
+    try:
+        base = normalize_local_llm_url(row["value"] if row else "http://127.0.0.1:8080")
+    except ValueError:
+        return {"available": False, "runtime": "invalid_local_url", "cloud_fallback": False,
+                "message": "Адрес локальной модели должен указывать только на localhost."}
     try:
         async with httpx.AsyncClient(timeout=2.5) as client:
             response = await client.get(f"{base}/health")
@@ -208,7 +268,10 @@ async def brain_status():
 async def _local_completion(payload: BrainChatIn, system_override: str | None = None):
     with db() as con:
         row = con.execute("SELECT value FROM settings WHERE key='local_llm_url'").fetchone()
-    base = (row["value"] if row else "http://127.0.0.1:8080").rstrip("/")
+    try:
+        base = normalize_local_llm_url(row["value"] if row else "http://127.0.0.1:8080")
+    except ValueError:
+        raise HTTPException(503, "Некорректный адрес локальной модели. Разрешён только localhost.")
     body = {"messages": [{"role":"system","content":system_override or payload.system},
                          {"role":"user","content":payload.message}],
             "temperature": payload.temperature, "max_tokens": payload.max_tokens}
@@ -363,7 +426,7 @@ def projects():
 def create_project(payload: ProjectIn):
     pid=str(uuid.uuid4())
     with db() as con: con.execute("INSERT INTO projects VALUES(?,?,?,?)",(pid,payload.title,payload.description,time.time()))
-    return {"id":pid,**payload.model_dump()}
+    return {"id":pid,**payload.dict()}
 @app.get("/api/projects/{project_id}/shots")
 def list_shots(project_id:str):
     with db() as con:
@@ -434,9 +497,10 @@ class BrainConfigIn(BaseModel):
 
 @app.put("/api/brain/config")
 def put_brain_config(payload: BrainConfigIn):
-    url = payload.url.strip().rstrip("/")
-    if not url.startswith("http://127.0.0.1:") and not url.startswith("http://localhost:"):
-        raise HTTPException(400, "Разрешён только локальный адрес 127.0.0.1 или localhost. Облачные адреса запрещены.")
+    try:
+        url = normalize_local_llm_url(payload.url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     with db() as con:
         con.execute("INSERT INTO settings(key,value) VALUES('local_llm_url',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (url,))
     return {"url": url, "cloud_fallback": False}

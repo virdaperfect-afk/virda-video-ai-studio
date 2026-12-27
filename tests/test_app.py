@@ -1,4 +1,6 @@
 from pathlib import Path
+import asyncio
+import time
 import pytest
 from fastapi.testclient import TestClient
 import app.main as main
@@ -105,3 +107,52 @@ def test_service_worker_does_not_cache_api_responses():
     root = Path(__file__).resolve().parents[1]
     worker = (root / "app" / "static" / "sw.js").read_text()
     assert 'url.pathname.startsWith("/api/")' in worker
+
+
+
+def test_brain_config_rejects_spoofed_localhost_urls():
+    invalid_urls = [
+        "https://127.0.0.1:8080",
+        "http://127.0.0.1.evil.example:8080",
+        "http://localhost.evil.example:8080",
+        "http://127.0.0.1:8080@attacker.example",
+        "http://localhost:8080/path",
+        "http://localhost:99999",
+    ]
+    with TestClient(main.app) as client:
+        for url in invalid_urls:
+            response = client.put("/api/brain/config", json={"url": url})
+            assert response.status_code == 400, url
+
+
+def test_comfy_error_detection():
+    assert main._comfy_terminal_error({
+        "status": {"status_str": "error", "messages": [["execution_error", {"message": "bad node"}]]},
+        "outputs": {}
+    })
+    assert main._comfy_terminal_error({"status": {"completed": True}, "outputs": {}})
+    assert main._comfy_terminal_error({"status": {"status_str": "running"}, "outputs": {}}) is None
+
+
+def test_director_marks_overdue_render_failed(monkeypatch):
+    monkeypatch.setattr(main, "DIRECTOR_TASK_TIMEOUT_SECONDS", 60)
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+        payload = {
+            "title": shot["title"], "prompt": shot["prompt"],
+            "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+            "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+            "prompt_node_id": "6", "prompt_input_key": "text"
+        }
+        assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start").json()
+        with main.db() as con:
+            con.execute(
+                "UPDATE production_tasks SET status='running',prompt_id='test-prompt',started_at=? WHERE run_id=?",
+                (time.time() - 120, run["id"])
+            )
+        asyncio.run(main.director_tick())
+        result = client.get(f"/api/production/{run['id']}").json()
+        assert result["tasks"][0]["status"] == "failed"
+        assert "времени" in result["tasks"][0]["error"].lower()

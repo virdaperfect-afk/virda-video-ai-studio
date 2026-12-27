@@ -102,3 +102,6 @@ The Android Termux profile pins Pydantic v1 to avoid the Rust-based
 `pydantic-core` build required by Pydantic v2 on Android. The app uses
 `BaseModel.dict()` for compatibility. Do not upgrade pip from inside the
 Termux launcher; Termux owns its pip package.
+
+
+Совместимость зависимостей: `requirements.txt` закрепляет Pydantic 1.10.22, а FastAPI-модели используют `.dict(). Это избегает сборки нативного `pydantic-core` в Termux. Версии зависимостей должны устанавливаться из файла проекта; не обновляй их вручную до несовместимого major-релиза.

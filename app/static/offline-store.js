@@ -1,7 +1,7 @@
 /* Offline-first persistence for Virda Video AI. No network required after app shell is cached. */
 const VirdaOffline = (() => {
   const DB_NAME = 'virda-video-local';
-  const DB_VERSION = 2;
+  const DB_VERSION = 1;
   let dbPromise;
   function open() {
     if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB недоступен'));
@@ -9,7 +9,7 @@ const VirdaOffline = (() => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        for (const name of ['projects','shots','runs','jobs','settings','shot_images']) {
+        for (const name of ['projects','shots','runs','jobs','settings']) {
           if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
         }
       };
@@ -31,36 +31,6 @@ const VirdaOffline = (() => {
   async function del(store,id) {
     const db=await open(); return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error);});
   }
-  async function saveShotImage(shotId, file) {
-    if (!file || !(file instanceof Blob)) throw new Error('Выбери файл изображения.');
-    if (file.size > 12 * 1024 * 1024) throw new Error('Изображение должно быть не больше 12 МБ.');
-    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-    const jpeg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-    const png = bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
-    const webp = bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 &&
-                 bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80;
-    if (!jpeg && !png && !webp) throw new Error('Поддерживаются только JPEG, PNG и WebP.');
-    const shot = await get('shots', shotId);
-    if (!shot) throw new Error('Сцена не найдена.');
-    const type = jpeg ? 'image/jpeg' : png ? 'image/png' : 'image/webp';
-    const name = (file.name || 'keyframe').slice(0, 120);
-    await put('shot_images', {id: shotId, blob: file, type, name, size: file.size});
-    await put('shots', {...shot, image_name: name, image_type: type, image_size: file.size});
-    return true;
-  }
-  async function getShotImage(shotId) {
-    const row = await get('shot_images', shotId);
-    return row ? row.blob : null;
-  }
-  async function removeShotImage(shotId) {
-    await del('shot_images', shotId);
-    const shot = await get('shots', shotId);
-    if (shot) {
-      delete shot.image_name; delete shot.image_type; delete shot.image_size;
-      await put('shots', shot);
-    }
-    return true;
-  }
   const id=()=>crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   async function seed(){if((await all('projects')).length)return;const pid=id(),now=Date.now()/1000;await put('projects',{id:pid,title:'Мой первый фильм',description:'Локальный проект Virda',created_at:now});await put('shots',{id:id(),project_id:pid,title:'Первая сцена',prompt:'Кинематографичный общий план горного озера на рассвете, мягкий туман, плавная камера',duration:5,aspect_ratio:'16:9',created_at:now});}
   async function route(url,opts={}) {
@@ -70,7 +40,7 @@ const VirdaOffline = (() => {
     if(url==='/api/projects' && method==='GET') return (await all('projects')).sort((a,b)=>b.created_at-a.created_at);
     if(url==='/api/projects' && method==='POST'){const p={id:id(),title:body.title,description:body.description||'',created_at:Date.now()/1000};return put('projects',p);}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/shots$/))){const pid=m[1];if(method==='GET')return (await all('shots')).filter(s=>s.project_id===pid).sort((a,b)=>a.created_at-b.created_at);if(method==='POST'){const s={...body,id:id(),project_id:pid,created_at:Date.now()/1000};return put('shots',s);}}
-    if((m=url.match(/^\/api\/shots\/([^/]+)$/))){const sid=m[1];if(method==='GET')return get('shots',sid);if(method==='PUT'){const old=await get('shots',sid);if(!old)throw new Error('Сцена не найдена');return put('shots',{...old,...body,id:sid});}if(method==='DELETE'){await del('shot_images',sid);await del('shots',sid);return {deleted:true};}}
+    if((m=url.match(/^\/api\/shots\/([^/]+)$/))){const sid=m[1];if(method==='GET')return get('shots',sid);if(method==='PUT'){const old=await get('shots',sid);if(!old)throw new Error('Сцена не найдена');return put('shots',{...old,...body,id:sid});}if(method==='DELETE'){await del('shots',sid);return {deleted:true};}}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/production\/start$/)) && method==='POST'){
       const pid=m[1],shots=(await all('shots')).filter(s=>s.project_id===pid);if(!shots.length)throw new Error('В проекте пока нет сцен');
       const rid=id(),now=Date.now()/1000,tasks=[];for(const s of shots)tasks.push({id:id(),shot_id:s.id,title:s.title,status:'waiting_engine',attempts:0,outputs:[],error:'Локальный видеодвижок ещё не установлен'});
@@ -84,5 +54,5 @@ const VirdaOffline = (() => {
     if(url==='/api/settings' && method==='PUT')return put('settings',{id:'local',...body,mode:'offline'});
     throw new Error('Эта операция пока недоступна в локальном режиме');
   }
-  return {route,seed,saveShotImage,getShotImage,removeShotImage};
+  return {route,seed};
 })();

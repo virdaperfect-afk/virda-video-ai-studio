@@ -29,16 +29,12 @@
 ## Current implementation status
 
 Implemented in this revision:
-- Offline app-shell cache with versioned service worker; API status responses are excluded from cache.
-- IndexedDB local project/scene store and offline CRUD.
-- Keyframe storage in IndexedDB (JPEG/PNG/WebP, 12 MB per scene).
-- Browser-side 1280×720 WebM animatic export with slow pan/zoom and scene titles; no network or cloud GPU is needed for this export.
+- Offline app-shell cache with versioned service worker.
+- IndexedDB local project/scene store and offline fallback for CRUD.
 - Local production-plan records; tasks remain `waiting_engine` until a real local video adapter exists.
 - UI clearly identifies the missing local video engine.
 
 Not yet implemented:
-- AI video diffusion or text-to-video generation on the phone.
-- Audio mixing, voiceover, subtitles and MP4 encoding in the offline browser exporter.
 - Native APK packaging and Android foreground service / WorkManager integration.
 - Bundled or downloadable on-device LLM, image, video and TTS model runtimes.
 - Real local video diffusion generation, character consistency and automatic final export.
