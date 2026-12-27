@@ -1,3 +1,4 @@
+from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 import app.main as main
@@ -88,3 +89,19 @@ def test_director_tab_is_present():
         assert r.status_code == 200
         assert 'id="director"' in r.text
         assert 'createFilmPlan' in r.text
+
+
+
+def test_offline_animatic_export_is_present():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app" / "static" / "index.html").read_text()
+    exporter = (root / "app" / "static" / "media-export.js").read_text()
+    assert 'id="exportFilm"' in html
+    assert "MediaRecorder" in exporter
+    assert "captureStream" in exporter
+
+
+def test_service_worker_does_not_cache_api_responses():
+    root = Path(__file__).resolve().parents[1]
+    worker = (root / "app" / "static" / "sw.js").read_text()
+    assert 'url.pathname.startsWith("/api/")' in worker
