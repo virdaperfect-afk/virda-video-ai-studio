@@ -37,6 +37,12 @@ jobs:
           pip install -r requirements-dev.txt
       - name: Compile Python files
         run: python -m compileall -q app tests
+      - name: Check browser JavaScript
+        run: |
+          node --check app/static/app.js
+          node --check app/static/offline-store.js
+          node --check app/static/media-export.js
+          node --check app/static/sw.js
       - name: Run test suite
         env:
           PYTHONPATH: .

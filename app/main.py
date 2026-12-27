@@ -81,7 +81,7 @@ def normalize_local_llm_url(value: str) -> str:
     if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost"}
             or parsed.username is not None or parsed.password is not None
             or parsed.path not in {"", "/"} or parsed.query or parsed.fragment):
-        raise ValueError("Разрешён только HTTP-адрес localhost или 127.0.0.1 без пути и параметров")
+        raise ValueError("Разрешён только локальный HTTP-адрес localhost или 127.0.0.1 без пути и параметров")
     if port is not None and not 1 <= port <= 65535:
         raise ValueError("Порт должен быть в диапазоне 1–65535")
     host = parsed.hostname.lower()
@@ -438,13 +438,13 @@ def create_shot(project_id:str,payload:ShotIn):
     with db() as con:
         if not con.execute("SELECT 1 FROM projects WHERE id=?",(project_id,)).fetchone(): raise HTTPException(404,"Проект не найден")
         con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,workflow,prompt_node_id,prompt_input_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(sid,project_id,payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,time.time()))
-    return {"id":sid,"project_id":project_id,**payload.model_dump()}
+    return {"id":sid,"project_id":project_id,**payload.dict()}
 @app.put("/api/shots/{shot_id}")
 def update_shot(shot_id:str,payload:ShotIn):
     with db() as con:
         cur=con.execute("UPDATE shots SET title=?,prompt=?,duration=?,aspect_ratio=?,workflow=?,prompt_node_id=?,prompt_input_key=? WHERE id=?",(payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,shot_id))
         if cur.rowcount==0: raise HTTPException(404,"Сцена не найдена")
-    return {"id":shot_id,**payload.model_dump()}
+    return {"id":shot_id,**payload.dict()}
 
 @app.delete("/api/shots/{shot_id}")
 def delete_shot(shot_id:str):
