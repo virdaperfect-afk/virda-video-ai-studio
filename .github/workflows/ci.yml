@@ -1,0 +1,41 @@
+name: Virda CI
+
+on:
+  push:
+    branches:
+      - android-project
+  pull_request:
+    branches:
+      - main
+      - android-project
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virda-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+      - name: Compile Python files
+        run: python -m compileall -q app tests
+      - name: Run test suite
+        run: pytest -q
