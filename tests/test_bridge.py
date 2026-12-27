@@ -61,3 +61,44 @@ def test_bridge_status_counts(client):
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["queued"] == 0
+
+
+def test_bridge_reclaims_expired_lease(client, monkeypatch):
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr(bridge.time, "time", lambda: clock["now"])
+
+    queued = client.post("/api/bridge/commands", headers=headers(), json={
+        "action": "device_info", "payload": {}
+    })
+    command_id = queued.json()["id"]
+
+    first = client.get("/api/bridge/next", headers=headers()).json()["command"]
+    assert first["id"] == command_id
+    assert first["attempt"] == 1
+
+    # Simulate Automate stopping before it reports a result.
+    clock["now"] += bridge.LEASE_SECONDS + 1
+    second = client.get("/api/bridge/next", headers=headers()).json()["command"]
+    assert second["id"] == command_id
+    assert second["attempt"] == 2
+
+    status = client.get(f"/api/bridge/commands/{command_id}", headers=headers()).json()
+    assert status["status"] == "running"
+    assert status["attempts"] == 2
+
+
+def test_bridge_expires_commands_older_than_queue_limit(client, monkeypatch):
+    clock = {"now": 2_000.0}
+    monkeypatch.setattr(bridge.time, "time", lambda: clock["now"])
+
+    queued = client.post("/api/bridge/commands", headers=headers(), json={
+        "action": "device_info", "payload": {}
+    })
+    command_id = queued.json()["id"]
+
+    clock["now"] += bridge.MAX_QUEUE_AGE_SECONDS + 1
+    assert client.get("/api/bridge/next", headers=headers()).json()["command"] is None
+
+    status = client.get(f"/api/bridge/commands/{command_id}", headers=headers()).json()
+    assert status["status"] == "expired"
+    assert status["result"] == "Истёк срок ожидания"
