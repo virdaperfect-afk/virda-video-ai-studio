@@ -24,7 +24,7 @@ from .media import register_asset, list_assets, delete_asset
 from .object_storage import is_remote, materialize, open_remote, storage_backend
 from .fal_provider import provider_status, submit_image, submit_video, submit_narration, get_job_status, download_generated_asset
 
-mcp = FastMCP("Virda YouTube Manager", stateless_http=True)
+mcp = FastMCP("Virda Video AI Studio", stateless_http=True)
 api = FastAPI(title=settings.app_name)
 
 
