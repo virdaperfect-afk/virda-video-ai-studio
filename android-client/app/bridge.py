@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import contextmanager
 import time
 import uuid
 from pathlib import Path
@@ -23,10 +24,19 @@ MAX_QUEUE_AGE_SECONDS = 24 * 60 * 60
 ALLOWED = {"notify", "open_url", "launch_app", "device_info"}
 
 
+@contextmanager
 def _db():
-    con = sqlite3.connect(DB_PATH, timeout=10)
+    """Yield a short-lived SQLite connection and always release its file handle."""
+    con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
-    return con
+    try:
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
 
 
 def init_bridge_db():
