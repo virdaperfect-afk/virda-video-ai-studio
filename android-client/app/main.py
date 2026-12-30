@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio, json, os, sqlite3, time, uuid
+from contextlib import contextmanager
 from pathlib import Path
 import httpx
 from urllib.parse import urlsplit
@@ -15,10 +16,20 @@ app = FastAPI(title="Virda Video AI Studio", version="0.7.0")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 app.include_router(bridge_router)
 
+@contextmanager
 def db():
-    con = sqlite3.connect(DB_PATH)
+    """Yield a short-lived SQLite connection with FK enforcement and guaranteed close."""
+    con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
-    return con
+    con.execute("PRAGMA foreign_keys=ON")
+    try:
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
 
 def init_db():
     with db() as con:
