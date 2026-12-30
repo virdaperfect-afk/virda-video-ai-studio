@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
     paths: ['android-client/**', '.github/workflows/android-client.yml']
+
+# Keep only the newest validation for this branch/PR; superseded queued runs add no value.
+concurrency:
+  group: virda-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
