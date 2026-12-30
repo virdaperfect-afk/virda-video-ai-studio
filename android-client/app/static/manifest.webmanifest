@@ -1,0 +1,16 @@
+{
+  "name": "Virda Video AI Studio",
+  "short_name": "Virda Video",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e1018",
+  "theme_color": "#10121b",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

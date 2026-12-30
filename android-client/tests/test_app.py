@@ -1,0 +1,158 @@
+from pathlib import Path
+import asyncio
+import time
+import pytest
+from fastapi.testclient import TestClient
+import app.main as main
+
+@pytest.fixture(autouse=True)
+def isolated_database(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DB_PATH", tmp_path / "virda-test.db")
+
+def test_health():
+    with TestClient(main.app) as client:
+        r = client.get("/api/health")
+        assert r.status_code == 200
+        assert r.json()["status"] == "ok"
+        assert r.json()["autonomous_director"] == "local planning queue"
+        assert r.json()["mode"] == "android_offline_first"
+
+def test_index():
+    with TestClient(main.app) as client:
+        r = client.get("/")
+        assert r.status_code == 200
+        assert "Virda Video AI Studio" in r.text
+        assert "startProduction" in r.text
+
+def test_projects():
+    with TestClient(main.app) as client:
+        r = client.get("/api/projects")
+        assert r.status_code == 200
+        assert isinstance(r.json(), list)
+
+def test_autonomous_production_requires_workflows():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        r = client.post(f"/api/projects/{project_id}/production/start")
+        assert r.status_code == 400
+        assert "workflow" in r.json()["detail"].lower()
+
+def test_autonomous_production_creates_persistent_run():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+        payload = {
+            "title": shot["title"], "prompt": shot["prompt"],
+            "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+            "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+            "prompt_node_id": "6", "prompt_input_key": "text"
+        }
+        assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start")
+        assert run.status_code == 200
+        data = run.json()
+        assert data["status"] == "queued"
+        assert len(data["tasks"]) >= 1
+        assert client.get(f"/api/production/{data['id']}").status_code == 200
+
+
+def test_confirmed_device_profile():
+    with TestClient(main.app) as client:
+        r = client.get("/api/device/profile")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["status"] == "confirmed_from_user_screenshot"
+        assert data["ram_gb_physical"] == 12
+        assert data["ram_extension_gb_storage_based"] == 4
+        assert data["device_model_code"] == "2312FPCA6G"
+
+def test_brain_config_rejects_non_local_endpoint():
+    with TestClient(main.app) as client:
+        r = client.put("/api/brain/config", json={"url": "https://example.com"})
+        assert r.status_code == 400
+        assert "локальный" in r.json()["detail"].lower()
+
+def test_brain_config_accepts_loopback_only():
+    with TestClient(main.app) as client:
+        r = client.put("/api/brain/config", json={"url": "http://127.0.0.1:8080"})
+        assert r.status_code == 200
+        assert r.json()["cloud_fallback"] is False
+
+def test_brain_status_reports_missing_local_runtime():
+    with TestClient(main.app) as client:
+        r = client.get("/api/brain/status")
+        assert r.status_code == 200
+        assert r.json()["available"] is False
+        assert r.json()["cloud_fallback"] is False
+
+def test_director_tab_is_present():
+    with TestClient(main.app) as client:
+        r = client.get("/")
+        assert r.status_code == 200
+        assert 'id="director"' in r.text
+        assert 'createFilmPlan' in r.text
+
+
+
+def test_offline_animatic_export_is_present():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app" / "static" / "index.html").read_text()
+    exporter = (root / "app" / "static" / "media-export.js").read_text()
+    assert 'id="exportFilm"' in html
+    assert "MediaRecorder" in exporter
+    assert "captureStream" in exporter
+
+
+def test_service_worker_does_not_cache_api_responses():
+    root = Path(__file__).resolve().parents[1]
+    worker = (root / "app" / "static" / "sw.js").read_text()
+    assert 'url.pathname.startsWith("/api/")' in worker
+
+
+
+def test_brain_config_rejects_spoofed_localhost_urls():
+    invalid_urls = [
+        "https://127.0.0.1:8080",
+        "http://127.0.0.1.evil.example:8080",
+        "http://localhost.evil.example:8080",
+        "http://127.0.0.1:8080@attacker.example",
+        "http://localhost:8080/path",
+        "http://localhost:99999",
+    ]
+    with TestClient(main.app) as client:
+        for url in invalid_urls:
+            response = client.put("/api/brain/config", json={"url": url})
+            assert response.status_code == 400, url
+
+
+def test_comfy_error_detection():
+    assert main._comfy_terminal_error({
+        "status": {"status_str": "error", "messages": [["execution_error", {"message": "bad node"}]]},
+        "outputs": {}
+    })
+    assert main._comfy_terminal_error({"status": {"completed": True}, "outputs": {}})
+    assert main._comfy_terminal_error({"status": {"status_str": "running"}, "outputs": {}}) is None
+
+
+def test_director_marks_overdue_render_failed(monkeypatch):
+    monkeypatch.setattr(main, "DIRECTOR_TASK_TIMEOUT_SECONDS", 60)
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+        payload = {
+            "title": shot["title"], "prompt": shot["prompt"],
+            "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+            "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+            "prompt_node_id": "6", "prompt_input_key": "text"
+        }
+        assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start").json()
+        with main.db() as con:
+            con.execute(
+                "UPDATE production_tasks SET status='running',prompt_id='test-prompt',started_at=? WHERE run_id=?",
+                (time.time() - 120, run["id"])
+            )
+        asyncio.run(main.director_tick())
+        result = client.get(f"/api/production/{run['id']}").json()
+        assert result["tasks"][0]["status"] == "failed"
+        assert "времени" in result["tasks"][0]["error"].lower()
