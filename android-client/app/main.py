@@ -566,10 +566,18 @@ async def job_status(job_id:str):
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             response=await client.get(f"{base}/history/{job['prompt_id']}",headers=headers); response.raise_for_status(); history=response.json().get(job["prompt_id"],{})
+        terminal_error = _comfy_terminal_error(history)
+        if terminal_error:
+            status = "failed"
+            with db() as con:
+                con.execute("UPDATE jobs SET status=?,message=?,updated_at=? WHERE id=?",
+                            (status, terminal_error, time.time(), job_id))
+            return {"id":job_id,"prompt_id":job["prompt_id"],"status":status,
+                    "outputs":[], "message":terminal_error}
         outputs=[]
         for node_output in history.get("outputs",{}).values():
             for kind in ("videos","gifs","images"): outputs.extend(node_output.get(kind,[]))
-        status="completed" if history.get("outputs") else "running"
+        status="completed" if outputs else "running"
         with db() as con: con.execute("UPDATE jobs SET status=?,outputs=?,updated_at=? WHERE id=?",(status,json.dumps(outputs),time.time(),job_id))
         return {"id":job_id,"prompt_id":job["prompt_id"],"status":status,"outputs":outputs}
     except httpx.HTTPError as exc: return {"id":job_id,"prompt_id":job["prompt_id"],"status":job["status"],"message":f"Не удалось проверить ComfyUI: {exc}"}
