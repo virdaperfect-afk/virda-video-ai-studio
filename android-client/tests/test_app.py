@@ -156,3 +156,10 @@ def test_director_marks_overdue_render_failed(monkeypatch):
         result = client.get(f"/api/production/{run['id']}").json()
         assert result["tasks"][0]["status"] == "failed"
         assert "времени" in result["tasks"][0]["error"].lower()
+
+
+def test_database_enables_foreign_keys_and_closes_connections():
+    with main.db() as con:
+        assert con.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    with pytest.raises(Exception):
+        con.execute("SELECT 1")
