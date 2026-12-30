@@ -1,6 +1,6 @@
 let projects=[],currentProject=null;
 const $=id=>document.getElementById(id);
-let offlineMode=true; // Android-first: use IndexedDB by default, never depend on network for project data.
+let offlineMode=true; // Safe default; user may opt into the same-device FastAPI/ComfyUI runtime.
 async function api(url,opts={}){
   if(offlineMode) return VirdaOffline.route(url,opts);
   let r; try { r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts}); } catch(e) { offlineMode=true; await VirdaOffline.seed(); toast("Офлайн-режим: данные сохраняются на этом устройстве"); return VirdaOffline.route(url,opts); }
@@ -26,8 +26,31 @@ async function generateShot(s,el){if(offlineMode){const msg=el.querySelector(".m
 $("newProject").onclick=async()=>{const title=prompt("Название проекта");if(!title)return;try{currentProject=await api("/api/projects",{method:"POST",body:JSON.stringify({title,description:""})});await loadProjects();toast("Проект создан")}catch(e){toast(e.message)}};
 async function renderProjects(){const list=$("projectList");list.innerHTML="";projects=await api("/api/projects");projects.forEach(p=>{const el=document.createElement("div");el.className="project-card";el.innerHTML='<div class="eyebrow">VIRDA PROJECT</div><h3></h3><p class="muted">Открыть проект →</p>';el.querySelector("h3").textContent=p.title;el.onclick=async()=>{currentProject=p;tab("studio");await renderStudio()};list.append(el)})}
 $("saveSettings").onclick=async()=>{try{await api("/api/settings",{method:"PUT",body:JSON.stringify({mode:"offline"})});$("settingsMsg").textContent="Локальное хранилище доступно. Проекты сохраняются на устройстве."}catch(e){$("settingsMsg").textContent=e.message}};
-async function loadSettings(){await api("/api/settings");}
-(async()=>{try{await VirdaOffline.seed();await loadProjects();await loadSettings()}catch(e){toast(e.message)}})();
+async function loadSettings(){
+  const mode=await VirdaOffline.getMode();
+  offlineMode=mode!=="local_server";
+  $("workMode").value=offlineMode?"offline":"local_server";
+  $("modeDescription").textContent=offlineMode
+    ?"Данные хранятся только в браузере. Сетевые запросы к backend отключены."
+    :"Запросы идут к локальному FastAPI на этом устройстве. Для AI-рендера нужен настроенный ComfyUI.";
+}
+$("saveSettings").onclick=async()=>{
+  try {
+    const mode=$("workMode").value;
+    await VirdaOffline.setMode(mode);
+    offlineMode=mode!=="local_server";
+    if(!offlineMode){
+      try { await api("/api/health"); }
+      catch(e){ offlineMode=true; await VirdaOffline.setMode("offline"); $("workMode").value="offline"; throw new Error("Локальный сервер недоступен. Оставил безопасный офлайн-режим."); }
+    }
+    await loadProjects();
+    await loadSettings();
+    $("settingsMsg").textContent=offlineMode
+      ?"Включён режим IndexedDB. Проекты сохраняются локально."
+      :"Локальный сервер доступен. AI-задачи будут отправляться только на настроенный ComfyUI.";
+  } catch(e) { $("settingsMsg").textContent=e.message; }
+};
+(async()=>{try{await VirdaOffline.seed();await loadSettings();await loadProjects()}catch(e){toast(e.message)}})();
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}
 
