@@ -84,5 +84,7 @@ const VirdaOffline = (() => {
     if(url==='/api/settings' && method==='PUT')return put('settings',{id:'local',...body,mode:'offline'});
     throw new Error('Эта операция пока недоступна в локальном режиме');
   }
-  return {route,seed,saveShotImage,getShotImage,removeShotImage};
+  async function getMode(){const value=await get('settings','local');return value?.mode==='local_server'?'local_server':'offline';}
+  async function setMode(mode){if(!['offline','local_server'].includes(mode))throw new Error('Неизвестный режим работы');return put('settings',{id:'local',mode});}
+  return {route,seed,saveShotImage,getShotImage,removeShotImage,getMode,setMode};
 })();
