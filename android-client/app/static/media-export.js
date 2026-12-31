@@ -39,6 +39,25 @@
     ctx.fillText('VIRDA  /  СЦЕНА ' + String(index + 1).padStart(2, '0') + ' ИЗ ' + String(total).padStart(2, '0'), 72, h - 140);
     ctx.fillStyle = '#fff'; ctx.font = '700 46px system-ui, sans-serif';
     wrapText(ctx, scene.title || 'Без названия', 72, h - 82, w - 144, 54, 2);
+    const subtitle = String(scene.subtitle || '').trim().slice(0, 500);
+    if (subtitle) {
+      ctx.font = '600 30px system-ui, sans-serif';
+      const words = subtitle.split(/\\s+/); let line = '', lines = [];
+      for (const word of words) {
+        const candidate = line ? line + ' ' + word : word;
+        if (ctx.measureText(candidate).width > w - 180 && line) { lines.push(line); line = word; }
+        else line = candidate;
+        if (lines.length === 2) break;
+      }
+      if (line && lines.length < 3) lines.push(line);
+      lines = lines.slice(0, 3);
+      const boxHeight = lines.length * 38 + 28, boxY = h - 245 - boxHeight;
+      ctx.fillStyle = 'rgba(0,0,0,.72)';
+      ctx.fillRect(72, boxY, w - 144, boxHeight);
+      ctx.fillStyle = '#fff'; ctx.font = '600 30px system-ui, sans-serif'; ctx.textAlign = 'center';
+      lines.forEach((text, lineIndex) => ctx.fillText(text, w / 2, boxY + 42 + lineIndex * 38, w - 180));
+      ctx.textAlign = 'start';
+    }
     ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.font = '20px system-ui, sans-serif';
     const prompt = String(scene.prompt || '').replace(/\s+/g, ' ').slice(0, 180);
     if (prompt) wrapText(ctx, prompt, 72, h - 24, w - 144, 26, 1);
