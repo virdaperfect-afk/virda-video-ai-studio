@@ -196,6 +196,7 @@ $("exportFilm")?.addEventListener("click", async () => {
   status.textContent = "Подготовка кадров… Не закрывай Virda во время экспорта.";
   try {
     const shots = await api(`/api/projects/${currentProject.id}/shots`);
+    if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
     if (!shots.length) throw new Error("В проекте пока нет сцен.");
     const totalSeconds = shots.reduce((sum, shot) => sum + Math.max(1, Math.min(60, Number(shot.duration) || 5)), 0);
     if (totalSeconds > 180) throw new Error("Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.");
