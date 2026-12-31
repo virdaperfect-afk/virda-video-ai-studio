@@ -564,8 +564,11 @@ async def production_output(run_id: str, task_id: str, output_index: int):
     if (not isinstance(filename, str) or not filename or filename in {".", ".."}
             or "/" in filename or "\\" in filename or any(ord(char) < 32 or ord(char) == 127 for char in filename)):
         raise HTTPException(502, "ComfyUI вернул небезопасное имя файла")
-    if (not isinstance(subfolder, str) or any(part in {".", ".."} for part in subfolder.replace("\\", "/").split("/"))
-            or "\x00" in subfolder or file_type not in {"output", "temp", "input"}):
+    if (not isinstance(subfolder, str)
+            or any(part in {".", ".."} for part in subfolder.replace("\\", "/").split("/"))
+            or any(ord(char) < 32 or ord(char) == 127 for char in subfolder)
+            or not isinstance(file_type, str)
+            or file_type not in {"output", "temp", "input"}):
         raise HTTPException(502, "ComfyUI вернул недопустимый путь результата")
     base, key = load_settings()
     if not base:
