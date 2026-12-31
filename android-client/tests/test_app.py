@@ -328,3 +328,11 @@ def test_export_frame_preparation_is_sequential_and_cancellable():
     assert "if (exportController.signal.aborted) throw new Error(\"Экспорт отменён.\")" in app_js
     assert "Подготовка кадров:" in app_js
     assert "await VirdaOffline.getShotImage(shot.id)" in app_js
+
+
+def test_export_releases_decoded_scene_images_after_each_scene():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert "if (bitmap?.close) bitmap.close();" in exporter
+    assert "if (previousBitmap?.close) previousBitmap.close();" in exporter
+    assert "Release decoded image memory" in exporter
