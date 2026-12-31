@@ -117,6 +117,7 @@
         }
         stream.addTrack(destination.stream.getAudioTracks()[0]);
         await audioContext.resume();
+        if (signal?.aborted) throw new Error('Экспорт отменён.');
       } catch (error) {
         audioSources.forEach(({source})=>{try{source.stop()}catch(_){}});
         stream.getTracks().forEach(track => track.stop());
