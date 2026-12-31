@@ -345,3 +345,10 @@ def test_export_duration_is_validated_before_loading_scene_images():
     image_load = app_js.index("await VirdaOffline.getShotImage(shot.id)")
     assert validation < image_load
     assert "if (totalSeconds > 180)" in app_js
+
+
+def test_export_reports_unreadable_scene_images():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert "Не удалось открыть изображение сцены" in exporter
+    assert "catch (error) { throw new Error" in exporter
