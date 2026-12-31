@@ -58,3 +58,7 @@ bash scripts/start_local_brain.sh
 
 ## Лицензии
 Код проекта распространяется по MIT. llama.cpp, Qwen, ComfyUI, Wan и дополнительные модели/узлы имеют отдельные лицензии и условия. Перед распространением или коммерческим использованием проверяй лицензию каждого компонента.
+
+
+### Scene transitions
+Each scene can choose a hard cut or a short crossfade into the next scene. The setting is stored with the project and works in offline WebM export. Crossfades are capped at 1.2 seconds; this is a lightweight keyframe transition, not a full nonlinear editor.
