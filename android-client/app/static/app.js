@@ -195,9 +195,13 @@ $("exportFilm")?.addEventListener("click", async () => {
   try {
     const shots = await api(`/api/projects/${currentProject.id}/shots`);
     if (!shots.length) throw new Error("В проекте пока нет сцен.");
-    const exportShots = await Promise.all(shots.map(async shot => ({
-      ...shot, image_blob: await VirdaOffline.getShotImage(shot.id)
-    })));
+    const exportShots = [];
+    for (let index = 0; index < shots.length; index++) {
+      if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
+      status.textContent = `Подготовка кадров: ${index + 1}/${shots.length}… Можно отменить экспорт.`;
+      const shot = shots[index];
+      exportShots.push({...shot, image_blob: await VirdaOffline.getShotImage(shot.id)});
+    }
     if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
     const audioSettings = {music:{volume:Number($("musicVolume")?.value ?? 70),startOffset:Number($("musicStart")?.value ?? 0)},voice:{volume:Number($("voiceVolume")?.value ?? 100),startOffset:Number($("voiceStart")?.value ?? 0)}};
