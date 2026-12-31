@@ -2,6 +2,7 @@
 (() => {
   const WIDTH = 1280, HEIGHT = 720, FPS = 24;
   const MAX_TOTAL_SECONDS = 180, BITRATE = 2500000;
+  const MAX_IMAGE_PIXELS = 16 * 1024 * 1024;
   function supportedMimeType() {
     if (!window.MediaRecorder) return null;
     const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
@@ -148,16 +149,28 @@
         if (signal?.aborted) throw new Error('Экспорт отменён.');
         const shot = shots[i]; let bitmap = null;
         if (shot.image_blob) {
-          try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); }
-          catch (error) { throw new Error('Не удалось открыть изображение сцены «' + (shot.title || (i + 1)) + '»: ' + (error.message || error)); }
+          try {
+            bitmap = await createImageBitmap(shot.image_blob);
+            if (bitmap.width * bitmap.height > MAX_IMAGE_PIXELS) {
+              bitmap.close(); bitmap = null;
+              throw new Error('Изображение превышает безопасный предел 16 мегапикселей. Уменьши его размер.');
+            }
+            bitmaps.push(bitmap);
+          } catch (error) { throw new Error('Не удалось открыть изображение сцены «' + (shot.title || (i + 1)) + '»: ' + (error.message || error)); }
           if (signal?.aborted) throw new Error('Экспорт отменён.');
         }
         const sceneMs = durations[i] * 1000, sceneStart = performance.now();
         const transitionMs = i > 0 && shot.transition === 'fade' ? Math.min(1200, sceneMs * .3) : 0;
         let previousBitmap = null;
         if (transitionMs > 0 && shots[i - 1].image_blob) {
-          try { previousBitmap = await createImageBitmap(shots[i - 1].image_blob); bitmaps.push(previousBitmap); }
-          catch (error) { throw new Error('Не удалось подготовить изображение для перехода перед сценой «' + (shot.title || (i + 1)) + '»: ' + (error.message || error)); }
+          try {
+            previousBitmap = await createImageBitmap(shots[i - 1].image_blob);
+            if (previousBitmap.width * previousBitmap.height > MAX_IMAGE_PIXELS) {
+              previousBitmap.close(); previousBitmap = null;
+              throw new Error('Изображение превышает безопасный предел 16 мегапикселей. Уменьши его размер.');
+            }
+            bitmaps.push(previousBitmap);
+          } catch (error) { throw new Error('Не удалось подготовить изображение для перехода перед сценой «' + (shot.title || (i + 1)) + '»: ' + (error.message || error)); }
         }
         if (signal?.aborted) throw new Error('Экспорт отменён.');
         while (performance.now() - sceneStart < sceneMs) {
