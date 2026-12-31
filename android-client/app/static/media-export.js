@@ -108,7 +108,9 @@
         for (const item of activeAudioFiles) {
           if (signal?.aborted) throw new Error('Экспорт отменён.');
           const settings = audioSettings[item.key] || (item.key === "music" ? audioSettings : {});
-          const audioBuffer = await audioContext.decodeAudioData(await item.file.arrayBuffer());
+          const audioData = await item.file.arrayBuffer();
+          if (signal?.aborted) throw new Error('Экспорт отменён.');
+          const audioBuffer = await audioContext.decodeAudioData(audioData);
           decodedAudioBytes += audioBuffer.length * audioBuffer.numberOfChannels * 4;
           if (decodedAudioBytes > maxDecodedAudioBytes)
             throw new Error('Распакованные аудиодорожки превышают 160 МБ. Используй более короткие или менее качественные аудиофайлы.');
