@@ -706,3 +706,16 @@ def test_offline_scene_delete_removes_scene_and_image_atomically():
     assert "tx.objectStore('shots').delete(shotId)" in delete_shot
     assert "tx.oncomplete = resolve;" in delete_shot
     assert "await deleteShot(sid)" in store
+
+
+def test_offline_scene_reordering_is_atomic_and_validated():
+    root = Path(__file__).resolve().parents[1]
+    store = (root / "app" / "static" / "offline-store.js").read_text(encoding="utf-8")
+    start = store.index("async function reorderShots")
+    end = store.index("async function deleteShot", start)
+    reorder = store[start:end]
+    assert "db.transaction('shots', 'readwrite')" in reorder
+    assert "store.getAll()" in reorder
+    assert "new Set(shotIds).size !== shots.length" in reorder
+    assert "store.put({...byId.get(id), position})" in reorder
+    assert "return reorderShots(m[1],body.shot_ids)" in store
