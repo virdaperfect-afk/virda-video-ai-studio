@@ -693,3 +693,16 @@ def test_offline_scene_image_and_metadata_are_removed_in_one_transaction():
     assert "tx.objectStore('shots').get(shotId)" in remove
     assert "tx.objectStore('shots').put(shot)" in remove
     assert "tx.oncomplete = resolve;" in remove
+
+
+def test_offline_scene_delete_removes_scene_and_image_atomically():
+    root = Path(__file__).resolve().parents[1]
+    store = (root / "app" / "static" / "offline-store.js").read_text(encoding="utf-8")
+    start = store.index("async function deleteShot")
+    end = store.index("const id=", start)
+    delete_shot = store[start:end]
+    assert "db.transaction(['shot_images', 'shots'], 'readwrite')" in delete_shot
+    assert "tx.objectStore('shot_images').delete(shotId)" in delete_shot
+    assert "tx.objectStore('shots').delete(shotId)" in delete_shot
+    assert "tx.oncomplete = resolve;" in delete_shot
+    assert "await deleteShot(sid)" in store
