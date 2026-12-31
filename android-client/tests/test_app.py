@@ -224,3 +224,22 @@ def test_scene_order_rejects_missing_or_duplicate_ids():
         response = client.put(f"/api/projects/{project_id}/shots/order",
                               json={"shot_ids": [shots[0]["id"], shots[0]["id"]]})
         assert response.status_code == 400
+
+
+def test_scene_transition_is_saved_and_validated():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        scene = client.post(f"/api/projects/{project_id}/shots", json={
+            "title": "Переход", "prompt": "Проверка плавного перехода", "transition": "fade"
+        })
+        assert scene.status_code == 200
+        assert scene.json()["transition"] == "fade"
+        updated = client.put(f"/api/shots/{scene.json()['id']}", json={
+            "title": "Переход", "prompt": "Проверка плавного перехода", "transition": "cut"
+        })
+        assert updated.status_code == 200
+        assert updated.json()["transition"] == "cut"
+        invalid = client.put(f"/api/shots/{scene.json()['id']}", json={
+            "title": "Переход", "prompt": "Проверка плавного перехода", "transition": "wipe"
+        })
+        assert invalid.status_code == 422
