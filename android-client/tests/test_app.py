@@ -485,3 +485,12 @@ def test_export_stop_promise_only_resolves_after_recorder_stops():
     assert "new Promise(resolve => { stopResolve = resolve; })" in renderer
     assert "stopReject" not in renderer
     assert "recorder.onstop = () => stopResolve();" in renderer
+
+
+def test_export_releases_recorded_chunk_references_in_finally():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    cleanup = renderer[renderer.index("    } finally {", renderer.index("async function render")):]
+    assert "chunks.length = 0;" in cleanup
+    assert cleanup.index("chunks.length = 0;") < cleanup.index("bitmaps.forEach")
+    assert "stream.getTracks().forEach(track => track.stop())" in cleanup
