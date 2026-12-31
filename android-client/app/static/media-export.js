@@ -140,7 +140,7 @@
     let failure = null, stopResolve;
     const stopped = new Promise(resolve => { stopResolve = resolve; });
     recorder.ondataavailable = event => {
-      if (!event.data || !event.data.size) return;
+      if (failure || !event.data || !event.data.size) return;
       recordedBytes += event.data.size;
       if (recordedBytes > MAX_OUTPUT_BYTES) {
         failure = new Error('Готовый файл превысил 250 МБ. Экспорт остановлен, чтобы освободить память. Уменьши длительность или разрешение.');
