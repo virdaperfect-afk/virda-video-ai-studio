@@ -398,3 +398,14 @@ def test_export_checks_abort_before_allocating_browser_resources():
     early_abort = renderer.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", render_start)
     capability_check = renderer.index("HTMLCanvasElement.prototype.captureStream", render_start)
     assert early_abort < capability_check
+
+
+def test_export_checks_abort_after_image_decoding():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    scene_decode = renderer.index("bitmap = await createImageBitmap(shot.image_blob)")
+    scene_abort = renderer.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", scene_decode)
+    transition_decode = renderer.index("previousBitmap = await createImageBitmap(shots[i - 1].image_blob)")
+    transition_abort = renderer.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", transition_decode)
+    assert scene_abort > scene_decode
+    assert transition_abort > transition_decode
