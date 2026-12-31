@@ -62,3 +62,7 @@ bash scripts/start_local_brain.sh
 
 ### Scene transitions
 Each scene can choose a hard cut or a short crossfade into the next scene. The setting is stored with the project and works in offline WebM export. Crossfades are capped at 1.2 seconds; this is a lightweight keyframe transition, not a full nonlinear editor.
+
+
+### Soundtrack controls
+The offline WebM export supports one soundtrack file, with an adjustable 0–100% gain and a start offset in seconds from the beginning of the film. The music loops to cover the remaining export duration. This is still a single music track; independent voice/music layers and per-clip audio editing are not yet implemented.
