@@ -938,6 +938,20 @@ def test_production_output_proxy_streams_valid_media(monkeypatch):
         assert response.headers["x-content-type-options"] == "nosniff"
 
 
+def test_production_output_ignores_untrusted_upstream_content_type(monkeypatch):
+    monkeypatch.setattr(main, "load_settings", lambda: ("http://comfy.test", ""))
+    monkeypatch.setattr(
+        main.httpx, "AsyncClient",
+        lambda **kwargs: _FakeComfyClient([b"video-payload"], {"content-type": "text/html"})
+    )
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "video/mp4"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
 def test_production_output_proxy_rejects_oversized_stream(monkeypatch):
     monkeypatch.setattr(main, "load_settings", lambda: ("http://comfy.test", ""))
     monkeypatch.setattr(
