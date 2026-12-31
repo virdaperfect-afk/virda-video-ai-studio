@@ -30,6 +30,28 @@ def test_projects():
         assert r.status_code == 200
         assert isinstance(r.json(), list)
 
+def test_delete_project_cascades_scenes_runs_and_jobs():
+    with TestClient(main.app) as client:
+        project = client.post("/api/projects", json={"title": "Удаляемый проект", "description": ""}).json()
+        project_id = project["id"]
+        shot = client.post(f"/api/projects/{project_id}/shots", json={"title": "Сцена", "prompt": "Тестовая сцена"}).json()
+        with main.db() as con:
+            con.execute("UPDATE shots SET workflow=? WHERE id=?", ('{"6":{"inputs":{"text":"test"}}}', shot["id"]))
+            con.execute("INSERT INTO jobs(id,shot_id,prompt_id,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                         ("job-test", shot["id"], "prompt-test", "queued", time.time(), time.time()))
+        run = client.post(f"/api/projects/{project_id}/production/start")
+        assert run.status_code == 200
+        run_id = run.json()["id"]
+        response = client.delete(f"/api/projects/{project_id}")
+        assert response.status_code == 200
+        assert response.json() == {"deleted": True}
+        assert client.get(f"/api/projects/{project_id}/shots").status_code == 404
+        assert client.get(f"/api/production/{run_id}").status_code == 404
+        with main.db() as con:
+            assert con.execute("SELECT 1 FROM jobs WHERE id='job-test'").fetchone() is None
+            assert con.execute("SELECT 1 FROM production_tasks WHERE run_id=?", (run_id,)).fetchone() is None
+        assert client.delete(f"/api/projects/{project_id}").status_code == 404
+
 def test_autonomous_production_requires_workflows():
     with TestClient(main.app) as client:
         project_id = client.get("/api/projects").json()[0]["id"]
