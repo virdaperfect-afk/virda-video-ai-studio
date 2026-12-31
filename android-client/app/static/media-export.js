@@ -198,6 +198,10 @@
       if (failure) throw failure;
       const blob = new Blob(chunks, {type: mimeType});
       if (!blob.size) throw new Error('Видеокодер не вернул файл.');
+      const maxOutputBytes = 250 * 1024 * 1024;
+      if (blob.size > maxOutputBytes) {
+        throw new Error('Готовый файл превышает 250 МБ. Уменьши длительность или разрешение и повтори экспорт.');
+      }
       onProgress(100, Math.round((performance.now() - start) / 1000));
       return blob;
     } catch (error) {
