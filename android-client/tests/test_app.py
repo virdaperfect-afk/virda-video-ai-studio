@@ -502,3 +502,12 @@ def test_export_ignores_recorder_chunks_after_failure():
     handler = renderer[renderer.index("recorder.ondataavailable = event => {"):renderer.index("recorder.onerror = event => {")]
     assert "if (failure || !event.data || !event.data.size) return;" in handler
     assert handler.index("if (failure ||") < handler.index("recordedBytes += event.data.size")
+
+
+def test_export_builds_final_blob_before_releasing_chunk_array():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    blob_create = renderer.index("outputBlob = new Blob(chunks, {type: mimeType});")
+    blob_return = renderer.index("return outputBlob;", blob_create)
+    chunk_release = renderer.index("chunks.length = 0;", blob_return)
+    assert blob_create < blob_return < chunk_release
