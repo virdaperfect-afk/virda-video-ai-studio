@@ -112,6 +112,19 @@ def test_scene_subtitles_are_persisted_and_exported():
         assert next(s for s in saved if s["id"] == shot_id)["subtitle"] == "Я тебя ждал."
 
 
+def test_multitrack_timeline_is_present_and_tracks_project_scenes():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app" / "static" / "index.html").read_text()
+    app_js = (root / "app" / "static" / "app.js").read_text()
+    css = (root / "app" / "static" / "style.css").read_text()
+    assert 'id="videoTrack"' in html
+    assert 'id="subtitleTrack"' in html
+    assert 'id="audioTrack"' in html
+    assert "function renderTimeline(shots)" in app_js
+    assert 'renderTimeline(shots)' in app_js
+    assert ".timeline-audio-clip" in css
+
+
 def test_offline_animatic_export_is_present():
     root = Path(__file__).resolve().parents[1]
     html = (root / "app" / "static" / "index.html").read_text()
