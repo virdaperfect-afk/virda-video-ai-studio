@@ -78,27 +78,37 @@
     const ctx = canvas.getContext('2d', {alpha: false});
     if (!ctx) throw new Error('Не удалось создать видеокадр на устройстве.');
     const stream = canvas.captureStream(FPS);
-    let audioContext = null, audioSource = null, audioGain = null;
-    if (soundtrack) {
+    let audioContext = null;
+    const audioSources = [];
+    const audioFiles = soundtrack && (soundtrack.music || soundtrack.voice)
+      ? [{key:"music",file:soundtrack.music},{key:"voice",file:soundtrack.voice}]
+      : [{key:"music",file:soundtrack}];
+    const activeAudioFiles = audioFiles.filter(item => item.file);
+    if (activeAudioFiles.length) {
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) throw new Error('Web Audio API недоступен в этом браузере.');
         audioContext = new AudioContextClass();
-        const audioBuffer = await audioContext.decodeAudioData(await soundtrack.arrayBuffer());
         const destination = audioContext.createMediaStreamDestination();
-        audioSource = audioContext.createBufferSource();
-        audioSource.buffer = audioBuffer;
-        audioSource.loop = true;
-        audioGain = audioContext.createGain();
-        audioGain.gain.value = Math.max(0, Math.min(1, Number(audioSettings.volume ?? 70) / 100));
-        audioSource.connect(audioGain);
-        audioGain.connect(destination);
+        for (const item of activeAudioFiles) {
+          const settings = audioSettings[item.key] || (item.key === "music" ? audioSettings : {});
+          const audioBuffer = await audioContext.decodeAudioData(await item.file.arrayBuffer());
+          const source = audioContext.createBufferSource();
+          source.buffer = audioBuffer;
+          source.loop = item.key === "music";
+          const gain = audioContext.createGain();
+          gain.gain.value = Math.max(0, Math.min(1, Number(settings.volume ?? (item.key === "music" ? 70 : 100)) / 100));
+          source.connect(gain);
+          gain.connect(destination);
+          audioSources.push({source, startOffset:Math.max(0,Math.min(totalSeconds,Number(settings.startOffset)||0))});
+        }
         stream.addTrack(destination.stream.getAudioTracks()[0]);
         await audioContext.resume();
       } catch (error) {
+        audioSources.forEach(({source})=>{try{source.stop()}catch(_){}});
         stream.getTracks().forEach(track => track.stop());
         if (audioContext) await audioContext.close().catch(() => {});
-        throw new Error('Не удалось подготовить музыкальную дорожку: ' + (error.message || error));
+        throw new Error('Не удалось подготовить аудиодорожки: ' + (error.message || error));
       }
     }
     let recorder;
@@ -117,10 +127,7 @@
     const start = performance.now(); let lastProgress = 0;
     try {
       recorder.start(1000);
-      if (audioSource) {
-        const startOffset = Math.max(0, Math.min(totalSeconds, Number(audioSettings.startOffset) || 0));
-        audioSource.start(audioContext.currentTime + startOffset);
-      }
+      audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset));
       for (let i = 0; i < shots.length; i++) {
         const shot = shots[i]; let bitmap = null;
         if (shot.image_blob) { try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); } catch (_) {} }
@@ -157,7 +164,7 @@
       throw error;
     } finally {
       bitmaps.forEach(bitmap => { if (bitmap.close) bitmap.close(); });
-      if (audioSource) { try { audioSource.stop(); } catch (_) {} }
+      audioSources.forEach(({source})=>{try{source.stop()}catch(_){}});
       stream.getTracks().forEach(track => track.stop());
       if (audioContext) await audioContext.close().catch(() => {});
     }
