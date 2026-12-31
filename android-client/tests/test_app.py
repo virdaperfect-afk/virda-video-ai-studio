@@ -306,3 +306,16 @@ def test_offline_export_can_be_cancelled_and_cleans_up():
     assert "exportController.signal" in app_js
     assert "signal?.aborted" in exporter
     assert "stream.getTracks().forEach(track => track.stop())" in exporter
+
+
+def test_video_export_supports_landscape_portrait_and_square_formats():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert 'id="exportRatio"' in html
+    assert 'value="9:16"' in html and 'value="1:1"' in html
+    assert 'exportRatio' in app_js
+    assert "aspectRatio === '9:16' ? [720,1280]" in exporter
+    assert "aspectRatio === '1:1' ? [900,900]" in exporter
+    assert "drawFrame(ctx, shot, bitmap, i, shots.length, elapsed / sceneMs, width, height)" in exporter
