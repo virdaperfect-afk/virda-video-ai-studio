@@ -218,6 +218,7 @@ $("exportFilm")?.addEventListener("click", async () => {
       status.textContent = `Подготовка кадров: ${index + 1}/${shots.length}… Можно отменить экспорт.`;
       const shot = shots[index];
       const imageBlob = await VirdaOffline.getShotImage(shot.id);
+      if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
       if (imageBlob) {
         if (imageBlob.size > maxSceneImageBytes) throw new Error(`Изображение сцены «${shot.title}» слишком большое. Максимум — 30 МБ на изображение.`);
         totalImageBytes += imageBlob.size;
