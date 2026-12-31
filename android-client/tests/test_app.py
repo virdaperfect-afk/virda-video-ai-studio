@@ -417,3 +417,11 @@ def test_export_reports_transition_image_decode_errors():
     transition_block = renderer[renderer.index("if (transitionMs > 0"):renderer.index("if (signal?.aborted)", renderer.index("if (transitionMs > 0"))]
     assert "Не удалось подготовить изображение для перехода" in transition_block
     assert "catch (_) {}" not in transition_block
+
+
+def test_export_checks_abort_before_recorder_start():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    recorder_start = renderer.index("recorder.start(1000)")
+    abort_guard = renderer.rindex("if (signal?.aborted) throw new Error('Экспорт отменён.');", 0, recorder_start)
+    assert abort_guard < recorder_start
