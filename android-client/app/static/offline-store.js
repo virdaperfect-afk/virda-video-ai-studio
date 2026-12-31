@@ -60,16 +60,21 @@ const VirdaOffline = (() => {
     const webp = bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 &&
                  bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80;
     if (!jpeg && !png && !webp) throw new Error('Поддерживаются только JPEG, PNG и WebP.');
-    const shot = await get('shots', shotId);
-    if (!shot) throw new Error('Сцена не найдена.');
     const type = jpeg ? 'image/jpeg' : png ? 'image/png' : 'image/webp';
     const name = (file.name || 'keyframe').slice(0, 120);
     const db = await open();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(['shot_images', 'shots'], 'readwrite');
       watchTransaction(tx, reject);
-      tx.objectStore('shot_images').put({id: shotId, blob: file, type, name, size: file.size});
-      tx.objectStore('shots').put({...shot, image_name: name, image_type: type, image_size: file.size});
+      const shots = tx.objectStore('shots');
+      const request = shots.get(shotId);
+      request.onsuccess = () => {
+        const shot = request.result;
+        if (!shot) { tx.abort(); reject(new Error('Сцена не найдена.')); return; }
+        tx.objectStore('shot_images').put({id: shotId, blob: file, type, name, size: file.size});
+        shots.put({...shot, image_name: name, image_type: type, image_size: file.size});
+      };
+      request.onerror = () => reject(request.error);
       tx.oncomplete = resolve;
     });
     return true;
