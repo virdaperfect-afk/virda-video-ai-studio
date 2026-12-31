@@ -985,7 +985,7 @@ def test_production_output_rejects_control_characters_in_subfolder():
         with main.db() as con:
             con.execute(
                 "UPDATE production_tasks SET outputs=? WHERE id=?",
-                (json.dumps([{"filename": "scene.mp4", "subfolder": "safe\\r\\nX-Test: injected", "type": "output"}]), task_id)
+                (__import__("json").dumps([{"filename": "scene.mp4", "subfolder": "safe\\r\\nX-Test: injected", "type": "output"}]), task_id)
             )
         response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
         assert response.status_code == 502
