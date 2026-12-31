@@ -103,10 +103,15 @@
         if (!AudioContextClass) throw new Error('Web Audio API недоступен в этом браузере.');
         audioContext = new AudioContextClass();
         const destination = audioContext.createMediaStreamDestination();
+        const maxDecodedAudioBytes = 160 * 1024 * 1024;
+        let decodedAudioBytes = 0;
         for (const item of activeAudioFiles) {
           if (signal?.aborted) throw new Error('Экспорт отменён.');
           const settings = audioSettings[item.key] || (item.key === "music" ? audioSettings : {});
           const audioBuffer = await audioContext.decodeAudioData(await item.file.arrayBuffer());
+          decodedAudioBytes += audioBuffer.length * audioBuffer.numberOfChannels * 4;
+          if (decodedAudioBytes > maxDecodedAudioBytes)
+            throw new Error('Распакованные аудиодорожки превышают 160 МБ. Используй более короткие или менее качественные аудиофайлы.');
           if (signal?.aborted) throw new Error('Экспорт отменён.');
           const source = audioContext.createBufferSource();
           source.buffer = audioBuffer;
