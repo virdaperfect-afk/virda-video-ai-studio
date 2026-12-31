@@ -169,7 +169,10 @@
       recorder.start(1000);
       recorderStarted = true;
       if (signal?.aborted) throw new Error('Экспорт отменён.');
-      audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset));
+      for (const {source,startOffset} of audioSources) {
+        if (signal?.aborted) throw new Error('Экспорт отменён.');
+        source.start(audioContext.currentTime+startOffset);
+      }
       for (let i = 0; i < shots.length; i++) {
         if (signal?.aborted) throw new Error('Экспорт отменён.');
         const shot = shots[i]; let bitmap = null;
