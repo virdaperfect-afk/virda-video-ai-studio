@@ -89,6 +89,12 @@
     }
     if (totalAudioBytes > maxTotalAudioBytes)
       throw new Error('Общий размер аудиодорожек превышает 80 МБ. Уменьши размер файлов.');
+    for (const item of activeAudioFiles) {
+      const settings = audioSettings[item.key] || (item.key === "music" ? audioSettings : {});
+      const startOffset = Math.max(0, Number(settings.startOffset) || 0);
+      if (startOffset >= totalSeconds)
+        throw new Error('Начало дорожки «' + (item.key === 'music' ? 'Музыка' : 'Голос') + '» должно быть раньше окончания фильма.');
+    }
     const [width,height] = dimensions;
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
