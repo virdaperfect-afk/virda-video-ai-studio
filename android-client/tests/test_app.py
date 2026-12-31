@@ -24,6 +24,47 @@ def test_index():
         assert "Virda Video AI Studio" in r.text
         assert "startProduction" in r.text
 
+def test_production_output_route_rejects_missing_and_unsafe_outputs():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+        payload = {
+            "title": shot["title"], "prompt": shot["prompt"],
+            "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+            "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+            "prompt_node_id": "6", "prompt_input_key": "text"
+        }
+        assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start").json()
+        task_id = run["tasks"][0]["id"]
+        assert client.get(f"/api/production/{run['id']}/outputs/{task_id}/0").status_code == 404
+        with main.db() as con:
+            con.execute("UPDATE production_tasks SET outputs=? WHERE id=?",
+                        ('[{"filename":"../escape.png","subfolder":"","type":"output"}]', task_id))
+        response = client.get(f"/api/production/{run['id']}/outputs/{task_id}/0")
+        assert response.status_code == 502
+        assert "небезопасное" in response.json()["detail"]
+
+
+def test_production_output_route_requires_configured_comfyui():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+        payload = {
+            "title": shot["title"], "prompt": shot["prompt"],
+            "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+            "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+            "prompt_node_id": "6", "prompt_input_key": "text"
+        }
+        assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start").json()
+        task_id = run["tasks"][0]["id"]
+        with main.db() as con:
+            con.execute("UPDATE production_tasks SET outputs=? WHERE id=?",
+                        ('[{"filename":"scene.mp4","subfolder":"","type":"output"}]', task_id))
+        response = client.get(f"/api/production/{run['id']}/outputs/{task_id}/0")
+        assert response.status_code == 503
+        assert "ComfyUI не настроен" in response.json()["detail"]
 def test_projects():
     with TestClient(main.app) as client:
         r = client.get("/api/projects")
