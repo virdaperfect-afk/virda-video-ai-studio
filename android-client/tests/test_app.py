@@ -909,6 +909,19 @@ def _production_output_fixture(client):
     return run["id"], task_id
 
 
+def test_production_output_rejects_control_characters_in_filename():
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        with main.db() as con:
+            con.execute(
+                "UPDATE production_tasks SET outputs=? WHERE id=?",
+                ('[{"filename":"scene.mp4\\r\\nX-Test: injected","subfolder":"","type":"output"}]', task_id)
+            )
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 502
+        assert "небезопасное" in response.json()["detail"]
+
+
 def test_production_output_proxy_streams_valid_media(monkeypatch):
     monkeypatch.setattr(main, "load_settings", lambda: ("http://comfy.test", ""))
     monkeypatch.setattr(
