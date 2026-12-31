@@ -73,14 +73,6 @@
     const totalSeconds = durations.reduce((a, b) => a + b, 0);
     if (totalSeconds > MAX_TOTAL_SECONDS) throw new Error('Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.');
     const dimensions = aspectRatio === '9:16' ? [720,1280] : aspectRatio === '1:1' ? [900,900] : [1280,720];
-    const [width,height] = dimensions;
-    const canvas = document.createElement('canvas');
-    canvas.width = width; canvas.height = height;
-    const ctx = canvas.getContext('2d', {alpha: false});
-    if (!ctx) throw new Error('Не удалось создать видеокадр на устройстве.');
-    const stream = canvas.captureStream(FPS);
-    let audioContext = null;
-    const audioSources = [];
     const audioFiles = soundtrack && (soundtrack.music || soundtrack.voice)
       ? [{key:"music",file:soundtrack.music},{key:"voice",file:soundtrack.voice}]
       : [{key:"music",file:soundtrack}];
@@ -94,6 +86,14 @@
     }
     if (totalAudioBytes > maxTotalAudioBytes)
       throw new Error('Общий размер аудиодорожек превышает 80 МБ. Уменьши размер файлов.');
+    const [width,height] = dimensions;
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d', {alpha: false});
+    if (!ctx) throw new Error('Не удалось создать видеокадр на устройстве.');
+    const stream = canvas.captureStream(FPS);
+    let audioContext = null;
+    const audioSources = [];
     if (activeAudioFiles.length) {
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
