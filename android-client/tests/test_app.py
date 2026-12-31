@@ -336,3 +336,12 @@ def test_export_releases_decoded_scene_images_after_each_scene():
     assert "if (bitmap?.close) bitmap.close();" in exporter
     assert "if (previousBitmap?.close) previousBitmap.close();" in exporter
     assert "Release decoded image memory" in exporter
+
+
+def test_export_duration_is_validated_before_loading_scene_images():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    validation = app_js.index("const totalSeconds = shots.reduce")
+    image_load = app_js.index("await VirdaOffline.getShotImage(shot.id)")
+    assert validation < image_load
+    assert "if (totalSeconds > 180)" in app_js
