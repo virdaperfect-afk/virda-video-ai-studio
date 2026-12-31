@@ -134,7 +134,7 @@ def test_offline_animatic_export_is_present():
     assert "MediaRecorder" in exporter
     assert "captureStream" in exporter
     assert "createMediaStreamDestination" in exporter
-    assert "audioSource.start(0)" in exporter
+    assert "audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset))" in exporter
 
 
 def test_service_worker_does_not_cache_api_responses():
@@ -257,3 +257,19 @@ def test_soundtrack_volume_and_start_offset_controls_are_wired_to_export():
     assert 'audioSettings.volume' in export_js
     assert 'audioSettings.startOffset' in export_js
     assert 'audioGain.gain.value' in export_js
+
+
+def test_independent_voiceover_and_music_tracks_are_mixed_separately():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app/static/index.html").read_text(encoding="utf-8")
+    app_js = (root / "app/static/app.js").read_text(encoding="utf-8")
+    exporter = (root / "app/static/media-export.js").read_text(encoding="utf-8")
+    assert 'id="filmVoiceTrack"' in html
+    assert 'id="voiceVolume"' in html
+    assert 'id="voiceStart"' in html
+    assert 'id="voiceTrack"' in html
+    assert 'voice:$("filmVoiceTrack")' not in app_js
+    assert 'voice:voiceTrack' in app_js
+    assert 'audioSettings[item.key]' in exporter
+    assert 'source.loop = item.key === "music"' in exporter
+    assert 'audioSources.forEach' in exporter
