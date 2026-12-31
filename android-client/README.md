@@ -48,7 +48,7 @@ bash scripts/start_local_brain.sh
 ## Текущие ограничения
 - Это рабочая PWA-студия и сборщик аниматиков, а не готовый text-to-video генератор.
 - На Helio G99-Ultra практическая локальная диффузионная генерация видео не заявлена.
-- Видеомонтаж в браузере экспортирует WebM; можно добавить отдельные дорожки музыки и озвучки из готовых аудиофайлов. Встроенная запись голоса с микрофона, поклиповой монтаж аудио, MP4 и полноценный профессиональный таймлайн пока не реализованы.
+- Видеомонтаж в браузере экспортирует WebM; можно добавить отдельные дорожки музыки и озвучки из готовых аудиофайлов. Запись голоса с микрофона доступна через браузерную кнопку записи (требуется разрешение на микрофон и HTTPS либо localhost). Поклиповой монтаж аудио, MP4 и полноценный профессиональный таймлайн пока не реализованы.
 - Генерация ComfyUI требует отдельно установленного и настроенного ComfyUI с доступной вычислительной мощностью и подходящим workflow.
 - Нативный APK, Android foreground service и полноценное фоновое выполнение долгого рендера пока не собраны.
 - Локальный Automate Bridge принимает только разрешённые действия и слушает loopback. Сам по себе он не даёт ChatGPT доступ к телефону: для внешнего управления требуется отдельный HTTPS relay и подключённый вызываемый инструмент. Порт 8000 телефона не нужно публиковать в интернете.
@@ -65,4 +65,4 @@ Each scene can choose a hard cut or a short crossfade into the next scene. The s
 
 
 ### Soundtrack controls
-The offline WebM export supports two independent audio files: a looping music track and a voiceover/dialogue track. Each has its own 0–100% gain and start offset in seconds. Both are mixed into the exported WebM. In-app microphone recording and per-clip audio editing are not yet implemented.
+The offline WebM export supports two independent audio files: a looping music track and a voiceover/dialogue track. Each has its own 0–100% gain and start offset in seconds. Both are mixed into the exported WebM. In-app microphone recording is supported in compatible browsers with microphone permission (secure context: HTTPS or localhost). Per-clip audio editing is not yet implemented.
