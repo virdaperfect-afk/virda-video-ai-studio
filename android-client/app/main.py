@@ -53,7 +53,7 @@ def init_db():
     with db() as con:
         con.executescript("""
         CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT DEFAULT '',created_at REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS shots(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,title TEXT NOT NULL,prompt TEXT NOT NULL,duration INTEGER NOT NULL DEFAULT 5,aspect_ratio TEXT NOT NULL DEFAULT '16:9',workflow TEXT DEFAULT '',prompt_node_id TEXT DEFAULT '6',prompt_input_key TEXT DEFAULT 'text',created_at REAL NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS shots(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,title TEXT NOT NULL,prompt TEXT NOT NULL,duration INTEGER NOT NULL DEFAULT 5,aspect_ratio TEXT NOT NULL DEFAULT '16:9',subtitle TEXT NOT NULL DEFAULT '',workflow TEXT DEFAULT '',prompt_node_id TEXT DEFAULT '6',prompt_input_key TEXT DEFAULT 'text',created_at REAL NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,shot_id TEXT NOT NULL,prompt_id TEXT,status TEXT NOT NULL,message TEXT DEFAULT '',outputs TEXT DEFAULT '[]',created_at REAL NOT NULL,updated_at REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS production_runs(
@@ -72,7 +72,10 @@ def init_db():
             FOREIGN KEY(shot_id) REFERENCES shots(id) ON DELETE CASCADE
         );
         """)
-        task_columns = {row["name"] for row in con.execute("PRAGMA table_info(production_tasks)")}
+        shot_columns = {row['name'] for row in con.execute('PRAGMA table_info(shots)')}
+        if 'subtitle' not in shot_columns:
+            con.execute("ALTER TABLE shots ADD COLUMN subtitle TEXT NOT NULL DEFAULT ''")
+        task_columns = {row['name'] for row in con.execute('PRAGMA table_info(production_tasks)')}
         if "started_at" not in task_columns:
             con.execute("ALTER TABLE production_tasks ADD COLUMN started_at REAL NOT NULL DEFAULT 0")
         if not con.execute("SELECT 1 FROM projects LIMIT 1").fetchone():
@@ -224,6 +227,7 @@ class ShotIn(BaseModel):
     prompt: str = Field(min_length=3,max_length=10000)
     duration: int = Field(default=5,ge=1,le=60)
     aspect_ratio: str = "16:9"
+    subtitle: str = Field(default="", max_length=500)
     workflow: str = ""
     prompt_node_id: str = "6"
     prompt_input_key: str = "text"
@@ -448,12 +452,12 @@ def create_shot(project_id:str,payload:ShotIn):
     sid=str(uuid.uuid4())
     with db() as con:
         if not con.execute("SELECT 1 FROM projects WHERE id=?",(project_id,)).fetchone(): raise HTTPException(404,"Проект не найден")
-        con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,workflow,prompt_node_id,prompt_input_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",(sid,project_id,payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,time.time()))
+        con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,subtitle,workflow,prompt_node_id,prompt_input_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(sid,project_id,payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.subtitle,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,time.time()))
     return {"id":sid,"project_id":project_id,**payload.dict()}
 @app.put("/api/shots/{shot_id}")
 def update_shot(shot_id:str,payload:ShotIn):
     with db() as con:
-        cur=con.execute("UPDATE shots SET title=?,prompt=?,duration=?,aspect_ratio=?,workflow=?,prompt_node_id=?,prompt_input_key=? WHERE id=?",(payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,shot_id))
+        cur=con.execute("UPDATE shots SET title=?,prompt=?,duration=?,aspect_ratio=?,subtitle=?,workflow=?,prompt_node_id=?,prompt_input_key=? WHERE id=?",(payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.subtitle,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,shot_id))
         if cur.rowcount==0: raise HTTPException(404,"Сцена не найдена")
     return {"id":shot_id,**payload.dict()}
 
