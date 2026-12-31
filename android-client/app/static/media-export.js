@@ -85,6 +85,15 @@
       ? [{key:"music",file:soundtrack.music},{key:"voice",file:soundtrack.voice}]
       : [{key:"music",file:soundtrack}];
     const activeAudioFiles = audioFiles.filter(item => item.file);
+    const maxAudioTrackBytes = 50 * 1024 * 1024;
+    const maxTotalAudioBytes = 80 * 1024 * 1024;
+    const totalAudioBytes = activeAudioFiles.reduce((sum, item) => sum + (Number(item.file.size) || 0), 0);
+    for (const item of activeAudioFiles) {
+      if ((Number(item.file.size) || 0) > maxAudioTrackBytes)
+        throw new Error('Аудиодорожка «' + (item.key === 'music' ? 'Музыка' : 'Голос') + '» превышает 50 МБ. Уменьши размер файла.');
+    }
+    if (totalAudioBytes > maxTotalAudioBytes)
+      throw new Error('Общий размер аудиодорожек превышает 80 МБ. Уменьши размер файлов.');
     if (activeAudioFiles.length) {
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
