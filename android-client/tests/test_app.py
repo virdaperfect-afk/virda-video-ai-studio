@@ -650,3 +650,17 @@ def test_service_worker_cache_version_refreshes_offline_app_shell():
     assert 'const CACHE = "virda-video-offline-v6";' in sw
     for asset in ["/static/app.js", "/static/offline-store.js", "/static/media-export.js"]:
         assert asset in sw
+
+
+def test_offline_indexeddb_operations_reject_when_transactions_abort():
+    root = Path(__file__).resolve().parents[1]
+    store = (root / "app" / "static" / "offline-store.js").read_text(encoding="utf-8")
+    assert "function watchTransaction(tx, reject)" in store
+    assert "tx.onerror = fail;" in store
+    assert "tx.onabort = fail;" in store
+    for operation in ["async function all(store)", "async function get(store,id)", "async function put(store,value)", "async function del(store,id)"]:
+        start = store.index(operation)
+        end = store.find("\n  async function ", start + len(operation))
+        if end < 0:
+            end = store.find("\n  async function saveShotImage", start)
+        assert "watchTransaction(tx,reject)" in store[start:end]
