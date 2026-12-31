@@ -53,7 +53,7 @@ def init_db():
     with db() as con:
         con.executescript("""
         CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY,title TEXT NOT NULL,description TEXT DEFAULT '',created_at REAL NOT NULL);
-        CREATE TABLE IF NOT EXISTS shots(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,title TEXT NOT NULL,prompt TEXT NOT NULL,duration INTEGER NOT NULL DEFAULT 5,aspect_ratio TEXT NOT NULL DEFAULT '16:9',subtitle TEXT NOT NULL DEFAULT '',workflow TEXT DEFAULT '',prompt_node_id TEXT DEFAULT '6',prompt_input_key TEXT DEFAULT 'text',created_at REAL NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS shots(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,title TEXT NOT NULL,prompt TEXT NOT NULL,duration INTEGER NOT NULL DEFAULT 5,aspect_ratio TEXT NOT NULL DEFAULT '16:9',subtitle TEXT NOT NULL DEFAULT '',position INTEGER NOT NULL DEFAULT 0,workflow TEXT DEFAULT '',prompt_node_id TEXT DEFAULT '6',prompt_input_key TEXT DEFAULT 'text',created_at REAL NOT NULL,FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,shot_id TEXT NOT NULL,prompt_id TEXT,status TEXT NOT NULL,message TEXT DEFAULT '',outputs TEXT DEFAULT '[]',created_at REAL NOT NULL,updated_at REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS production_runs(
@@ -75,6 +75,12 @@ def init_db():
         shot_columns = {row['name'] for row in con.execute('PRAGMA table_info(shots)')}
         if 'subtitle' not in shot_columns:
             con.execute("ALTER TABLE shots ADD COLUMN subtitle TEXT NOT NULL DEFAULT ''")
+        if 'position' not in shot_columns:
+            con.execute("ALTER TABLE shots ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+            for project in con.execute("SELECT id FROM projects").fetchall():
+                rows = con.execute("SELECT id FROM shots WHERE project_id=? ORDER BY created_at,id", (project['id'],)).fetchall()
+                for index, row in enumerate(rows):
+                    con.execute("UPDATE shots SET position=? WHERE id=?", (index, row['id']))
         task_columns = {row['name'] for row in con.execute('PRAGMA table_info(production_tasks)')}
         if "started_at" not in task_columns:
             con.execute("ALTER TABLE production_tasks ADD COLUMN started_at REAL NOT NULL DEFAULT 0")
@@ -231,6 +237,9 @@ class ShotIn(BaseModel):
     workflow: str = ""
     prompt_node_id: str = "6"
     prompt_input_key: str = "text"
+class ShotOrderIn(BaseModel):
+    shot_ids: list[str] = Field(min_length=1, max_length=500)
+
 class SettingsIn(BaseModel):
     comfy_url: str = ""
     comfy_api_key: str = ""
@@ -446,14 +455,32 @@ def create_project(payload: ProjectIn):
 def list_shots(project_id:str):
     with db() as con:
         if not con.execute("SELECT 1 FROM projects WHERE id=?",(project_id,)).fetchone(): raise HTTPException(404,"Проект не найден")
-        return [dict(r) for r in con.execute("SELECT * FROM shots WHERE project_id=? ORDER BY created_at",(project_id,))]
+        return [dict(r) for r in con.execute("SELECT * FROM shots WHERE project_id=? ORDER BY position,created_at,id",(project_id,))]
 @app.post("/api/projects/{project_id}/shots")
 def create_shot(project_id:str,payload:ShotIn):
     sid=str(uuid.uuid4())
     with db() as con:
         if not con.execute("SELECT 1 FROM projects WHERE id=?",(project_id,)).fetchone(): raise HTTPException(404,"Проект не найден")
-        con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,subtitle,workflow,prompt_node_id,prompt_input_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",(sid,project_id,payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.subtitle,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,time.time()))
+        position = con.execute("SELECT COALESCE(MAX(position),-1)+1 FROM shots WHERE project_id=?", (project_id,)).fetchone()[0]
+        con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,subtitle,position,workflow,prompt_node_id,prompt_input_key,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(sid,project_id,payload.title,payload.prompt,payload.duration,payload.aspect_ratio,payload.subtitle,position,payload.workflow,payload.prompt_node_id,payload.prompt_input_key,time.time()))
     return {"id":sid,"project_id":project_id,**payload.dict()}
+@app.put("/api/projects/{project_id}/shots/order")
+def reorder_shots(project_id: str, payload: ShotOrderIn):
+    if len(payload.shot_ids) != len(set(payload.shot_ids)):
+        raise HTTPException(400, "Список сцен содержит повторы")
+    with db() as con:
+        if not con.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
+            raise HTTPException(404, "Проект не найден")
+        existing = [row["id"] for row in con.execute(
+            "SELECT id FROM shots WHERE project_id=? ORDER BY position,created_at,id", (project_id,)
+        )]
+        if set(existing) != set(payload.shot_ids) or len(existing) != len(payload.shot_ids):
+            raise HTTPException(400, "Список должен содержать все сцены проекта ровно по одному разу")
+        for index, shot_id in enumerate(payload.shot_ids):
+            con.execute("UPDATE shots SET position=? WHERE id=? AND project_id=?", (index, shot_id, project_id))
+    return {"saved": True, "shot_ids": payload.shot_ids}
+
+
 @app.put("/api/shots/{shot_id}")
 def update_shot(shot_id:str,payload:ShotIn):
     with db() as con:
