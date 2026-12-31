@@ -168,6 +168,7 @@
       if (signal?.aborted) throw new Error('Экспорт отменён.');
       recorder.start(1000);
       recorderStarted = true;
+      if (signal?.aborted) throw new Error('Экспорт отменён.');
       audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset));
       for (let i = 0; i < shots.length; i++) {
         if (signal?.aborted) throw new Error('Экспорт отменён.');
