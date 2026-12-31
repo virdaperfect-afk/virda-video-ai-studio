@@ -449,9 +449,12 @@ def test_export_rejects_oversized_decoded_images_and_closes_them():
 def test_export_rejects_output_file_over_250_megabytes():
     root = Path(__file__).resolve().parents[1]
     renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
-    assert "const maxOutputBytes = 250 * 1024 * 1024" in renderer
-    assert "if (blob.size > maxOutputBytes)" in renderer
-    assert "Готовый файл превышает 250 МБ" in renderer
+    assert "const MAX_OUTPUT_BYTES = 250 * 1024 * 1024" in renderer
+    assert "let recordedBytes = 0" in renderer
+    assert "recordedBytes += event.data.size" in renderer
+    assert "if (recordedBytes > MAX_OUTPUT_BYTES)" in renderer
+    assert "Готовый файл превысил 250 МБ" in renderer
+    assert "if (recorder.state !== 'inactive') recorder.stop();" in renderer
 
 
 def test_export_stops_recording_when_output_exceeds_size_limit():
