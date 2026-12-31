@@ -160,6 +160,12 @@ $("recordVoice")?.addEventListener("click",async()=>{
     voiceRecorder.onerror=event=>{status.textContent="Ошибка записи: "+(event.error?.message||"неизвестная ошибка")};
     voiceRecorder.onstop=()=>{
       const blob=new Blob(voiceChunks,{type:voiceRecorder.mimeType||"audio/webm"});
+      if(!blob.size){
+        status.textContent="Пустая запись не добавлена. Попробуй записать голос ещё раз.";
+        voiceStream?.getTracks().forEach(track=>track.stop());voiceStream=null;
+        start.disabled=false;stop.disabled=true;voiceRecorder=null;voiceChunks=[];
+        return;
+      }
       const extension=blob.type.includes("mp4")?"m4a":"webm";
       const file=new File([blob],`virda-voiceover-${new Date().toISOString().replace(/[:.]/g,"-")}.${extension}`,{type:blob.type});
       const transfer=new DataTransfer();transfer.items.add(file);$("filmVoiceTrack").files=transfer.files;
