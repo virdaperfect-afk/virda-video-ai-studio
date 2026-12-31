@@ -619,3 +619,15 @@ def test_export_checks_cancellation_after_loading_project_shots():
     abort_check = app_js.index('if (exportController.signal.aborted) throw new Error("Экспорт отменён.");', load_shots)
     validate_shots = app_js.index("if (!shots.length)", load_shots)
     assert load_shots < abort_check < validate_shots
+
+
+def test_export_passes_abort_signal_to_project_scene_request():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    request = app_js.index("const shots = await api(")
+    request_end = app_js.index(";", request)
+    assert "{signal:exportController.signal}" in app_js[request:request_end]
+    api_start = app_js.index("async function api(")
+    api_end = app_js.index("\nfunction toast", api_start)
+    api_helper = app_js[api_start:api_end]
+    assert 'if(opts.signal?.aborted) throw new Error("Экспорт отменён.");' in api_helper
