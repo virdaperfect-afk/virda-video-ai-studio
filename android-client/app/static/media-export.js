@@ -136,7 +136,7 @@
       throw new Error('Не удалось запустить видеокодер: ' + (error.message || error));
     }
     const chunks = [], bitmaps = [];
-    let recordedBytes = 0;
+    let recordedBytes = 0, outputBlob = null;
     let failure = null, stopResolve;
     const stopped = new Promise(resolve => { stopResolve = resolve; });
     recorder.ondataavailable = event => {
@@ -212,10 +212,10 @@
       if (recorder.state !== 'inactive') recorder.stop();
       await stopped;
       if (failure) throw failure;
-      const blob = new Blob(chunks, {type: mimeType});
-      if (!blob.size) throw new Error('Видеокодер не вернул файл.');
+      outputBlob = new Blob(chunks, {type: mimeType});
+      if (!outputBlob.size) throw new Error('Видеокодер не вернул файл.');
       onProgress(100, Math.round((performance.now() - start) / 1000));
-      return blob;
+      return outputBlob;
     } catch (error) {
       if (recorder.state !== 'inactive') { try { recorder.stop(); } catch (_) {} }
       try { await stopped; } catch (_) {}
