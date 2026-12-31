@@ -562,7 +562,7 @@ async def production_output(run_id: str, task_id: str, output_index: int):
     subfolder = item.get("subfolder", "")
     file_type = item.get("type", "output")
     if (not isinstance(filename, str) or not filename or filename in {".", ".."}
-            or "/" in filename or "\\" in filename or "\x00" in filename):
+            or "/" in filename or "\\" in filename or any(ord(char) < 32 or ord(char) == 127 for char in filename)):
         raise HTTPException(502, "ComfyUI вернул небезопасное имя файла")
     if (not isinstance(subfolder, str) or any(part in {".", ".."} for part in subfolder.replace("\\", "/").split("/"))
             or "\x00" in subfolder or file_type not in {"output", "temp", "input"}):
