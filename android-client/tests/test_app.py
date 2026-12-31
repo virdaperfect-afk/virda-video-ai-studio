@@ -99,8 +99,11 @@ def test_offline_animatic_export_is_present():
     html = (root / "app" / "static" / "index.html").read_text()
     exporter = (root / "app" / "static" / "media-export.js").read_text()
     assert 'id="exportFilm"' in html
+    assert 'id="filmSoundtrack"' in html
     assert "MediaRecorder" in exporter
     assert "captureStream" in exporter
+    assert "createMediaStreamDestination" in exporter
+    assert "audioSource.start(0)" in exporter
 
 
 def test_service_worker_does_not_cache_api_responses():
