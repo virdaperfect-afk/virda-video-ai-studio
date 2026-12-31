@@ -148,11 +148,13 @@
         if (shot.image_blob) {
           try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); }
           catch (error) { throw new Error('Не удалось открыть изображение сцены «' + (shot.title || (i + 1)) + '»: ' + (error.message || error)); }
+          if (signal?.aborted) throw new Error('Экспорт отменён.');
         }
         const sceneMs = durations[i] * 1000, sceneStart = performance.now();
         const transitionMs = i > 0 && shot.transition === 'fade' ? Math.min(1200, sceneMs * .3) : 0;
         let previousBitmap = null;
         if (transitionMs > 0 && shots[i - 1].image_blob) { try { previousBitmap = await createImageBitmap(shots[i - 1].image_blob); bitmaps.push(previousBitmap); } catch (_) {} }
+        if (signal?.aborted) throw new Error('Экспорт отменён.');
         while (performance.now() - sceneStart < sceneMs) {
           if (signal?.aborted) throw new Error('Экспорт отменён.');
           if (failure) throw failure;
