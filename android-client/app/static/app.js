@@ -184,10 +184,13 @@ $("stopVoice")?.addEventListener("click",()=>{
 $("filmSoundtrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
 $("filmVoiceTrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
 ["musicVolume","musicStart","voiceVolume","voiceStart"].forEach(id=>$(id)?.addEventListener("input",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));}));
+let exportController=null;
+$("cancelExport")?.addEventListener("click",()=>exportController?.abort());
 $("exportFilm")?.addEventListener("click", async () => {
   if (!currentProject) { toast("Сначала выбери проект"); return; }
-  const button = $("exportFilm"), status = $("exportStatus");
-  button.disabled = true;
+  const button = $("exportFilm"), cancel = $("cancelExport"), status = $("exportStatus");
+  exportController = new AbortController();
+  button.disabled = true; cancel.disabled = false;
   status.textContent = "Подготовка кадров… Не закрывай Virda во время экспорта.";
   try {
     const shots = await api(`/api/projects/${currentProject.id}/shots`);
@@ -195,12 +198,13 @@ $("exportFilm")?.addEventListener("click", async () => {
     const exportShots = await Promise.all(shots.map(async shot => ({
       ...shot, image_blob: await VirdaOffline.getShotImage(shot.id)
     })));
+    if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
     const audioSettings = {music:{volume:Number($("musicVolume")?.value ?? 70),startOffset:Number($("musicStart")?.value ?? 0)},voice:{volume:Number($("voiceVolume")?.value ?? 100),startOffset:Number($("voiceStart")?.value ?? 0)}};
     const voiceTrack = $("filmVoiceTrack")?.files?.[0] || null;
     const blob = await VirdaMediaExport.render(exportShots, (percent, elapsed) => {
       status.textContent = `Рендер: ${percent}% · ${elapsed} сек. · 1280×720 · WebM`;
-    }, {music:soundtrack,voice:voiceTrack}, audioSettings);
+    }, {music:soundtrack,voice:voiceTrack}, audioSettings, exportController.signal);
     const url = URL.createObjectURL(blob), link = document.createElement("a");
     const safeTitle = (currentProject.title || "virda-film").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 40);
     link.href = url; link.download = `${safeTitle || "virda-film"}.webm`;
@@ -210,5 +214,5 @@ $("exportFilm")?.addEventListener("click", async () => {
     toast("Видеоролик собран и сохранён.");
   } catch (error) {
     status.textContent = error.message || "Не удалось собрать видео.";
-  } finally { button.disabled = false; }
+  } finally { button.disabled = false; cancel.disabled = true; exportController = null; }
 });
