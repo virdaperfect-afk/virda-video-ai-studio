@@ -195,6 +195,8 @@ $("exportFilm")?.addEventListener("click", async () => {
   try {
     const shots = await api(`/api/projects/${currentProject.id}/shots`);
     if (!shots.length) throw new Error("В проекте пока нет сцен.");
+    const totalSeconds = shots.reduce((sum, shot) => sum + Math.max(1, Math.min(60, Number(shot.duration) || 5)), 0);
+    if (totalSeconds > 180) throw new Error("Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.");
     const exportShots = [];
     for (let index = 0; index < shots.length; index++) {
       if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
