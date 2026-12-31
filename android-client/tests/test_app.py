@@ -869,6 +869,7 @@ class _FakeComfyStream:
         return None
 
     async def aiter_bytes(self):
+        self.iteration_started = True
         for chunk in self.chunks:
             yield chunk
 
@@ -935,3 +936,18 @@ def test_production_output_proxy_rejects_oversized_stream(monkeypatch):
         response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
         assert response.status_code == 413
         assert "лимит 200 МБ" in response.json()["detail"]
+
+
+def test_production_output_proxy_rejects_large_content_length_before_reading(monkeypatch):
+    monkeypatch.setattr(main, "load_settings", lambda: ("http://comfy.test", ""))
+    fake = _FakeComfyClient(
+        [b"should-not-be-read"],
+        {"content-type": "video/mp4", "content-length": "11"}
+    )
+    monkeypatch.setattr(main.httpx, "AsyncClient", lambda **kwargs: fake)
+    monkeypatch.setattr(main, "PRODUCTION_OUTPUT_MAX_BYTES", 10, raising=False)
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 413
+        assert not getattr(fake.stream_response, "iteration_started", False)
