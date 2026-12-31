@@ -32,4 +32,4 @@ jobs:
       - run: node --check app/static/media-export.js
       - run: node --check app/static/sw.js
       - run: python -m compileall -q app tests
-      - run: pytest -q
+      - run: python -m pytest -q
