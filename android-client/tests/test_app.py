@@ -710,7 +710,7 @@ def test_service_worker_cache_version_refreshes_offline_app_shell():
     root = Path(__file__).resolve().parents[1]
     static = root / "app" / "static"
     sw = (static / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "virda-video-offline-v8";' in sw
+    assert 'const CACHE = "virda-video-offline-v9";' in sw
     for asset in ["/static/app.js", "/static/offline-store.js", "/static/media-export.js"]:
         assert asset in sw
 
@@ -828,3 +828,15 @@ def test_project_list_exposes_confirmed_delete_action_and_empty_state():
     assert 'Удалить проект «${p.title}» вместе со всеми сценами и материалами?' in app_js
     assert 'if(!currentProject){' in app_js
     assert 'Создай проект, чтобы начать работу.' in app_js
+
+
+def test_production_results_gallery_renders_generated_media_links():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    html = (root / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    assert 'id="productionOutputs"' in html
+    assert "function renderProductionOutputs(run)" in app_js
+    assert 'document.createElement("video")' in app_js
+    assert 'document.createElement("img")' in app_js
+    assert 'outputs/${encodeURIComponent(task.id)}/${index}' in app_js
+    assert "renderProductionOutputs(run)" in app_js
