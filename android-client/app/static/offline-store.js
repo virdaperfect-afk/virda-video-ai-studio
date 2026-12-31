@@ -102,6 +102,42 @@ const VirdaOffline = (() => {
     });
     return true;
   }
+  async function deleteProject(projectId) {
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['projects', 'shots', 'shot_images', 'runs', 'jobs'], 'readwrite');
+      watchTransaction(tx, reject);
+      const projects = tx.objectStore('projects');
+      const shots = tx.objectStore('shots');
+      const images = tx.objectStore('shot_images');
+      const runs = tx.objectStore('runs');
+      const jobs = tx.objectStore('jobs');
+      const requests = {
+        project: projects.get(projectId),
+        shots: shots.getAll(),
+        runs: runs.getAll(),
+        jobs: jobs.getAll()
+      };
+      const results = {};
+      let pending = Object.keys(requests).length;
+      const ready = () => {
+        if (--pending !== 0) return;
+        if (!results.project) { tx.abort(); reject(new Error('Проект не найден')); return; }
+        const shotIds = new Set(results.shots.filter(shot => shot.project_id === projectId).map(shot => shot.id));
+        results.shots.filter(shot => shot.project_id === projectId).forEach(shot => shots.delete(shot.id));
+        shotIds.forEach(id => images.delete(id));
+        results.runs.filter(run => run.project_id === projectId).forEach(run => runs.delete(run.id));
+        results.jobs.filter(job => shotIds.has(job.shot_id)).forEach(job => jobs.delete(job.id));
+        projects.delete(projectId);
+      };
+      Object.entries(requests).forEach(([key, request]) => {
+        request.onsuccess = () => { results[key] = request.result; ready(); };
+        request.onerror = () => reject(request.error);
+      });
+      tx.oncomplete = resolve;
+    });
+    return true;
+  }
   async function reorderShots(projectId, shotIds) {
     const db = await open();
     await new Promise((resolve, reject) => {
@@ -145,6 +181,7 @@ const VirdaOffline = (() => {
     if(url==='/api/health') return {status:'ok',service:'Virda Video AI Offline',mode:'offline',local_storage:'IndexedDB',video_engine:'not_installed'};
     if(url==='/api/projects' && method==='GET') return (await all('projects')).sort((a,b)=>b.created_at-a.created_at);
     if(url==='/api/projects' && method==='POST'){const p={id:id(),title:body.title,description:body.description||'',created_at:Date.now()/1000};return put('projects',p);}
+    if((m=url.match(/^\/api\/projects\/([^/]+)$/)) && method==='DELETE'){await deleteProject(m[1]);return {deleted:true};}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/shots$/))){const pid=m[1];if(method==='GET')return (await all('shots')).filter(s=>s.project_id===pid).sort((a,b)=>(a.position??0)-(b.position??0)||a.created_at-b.created_at);if(method==='POST'){const existing=(await all('shots')).filter(s=>s.project_id===pid);const s={...body,transition:body.transition||'cut',id:id(),project_id:pid,position:existing.reduce((n,x)=>Math.max(n,x.position??-1),-1)+1,created_at:Date.now()/1000};return put('shots',s);}}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/shots\/order$/)) && method==='PUT')return reorderShots(m[1],body.shot_ids);
     if((m=url.match(/^\/api\/shots\/([^/]+)$/))){const sid=m[1];if(method==='GET')return get('shots',sid);if(method==='PUT'){const old=await get('shots',sid);if(!old)throw new Error('Сцена не найдена');return put('shots',{...old,...body,id:sid});}if(method==='DELETE'){await deleteShot(sid);return {deleted:true};}}
