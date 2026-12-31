@@ -21,14 +21,14 @@ Android-first офлайн-студия для разработки сценар
 ## Запуск в Termux
 Проект размещается в `~/virda-video-ai-studio`. Для запуска backend:
 ```bash
-cd ~/virda-video-ai-studio
+cd ~/virda-video-ai-studio/android-client
 bash scripts/start_virda_termux.sh
 ```
 Открой `http://127.0.0.1:8000` в браузере телефона.
 
 Для установки локального текстового мозга (однократная сборка и скачивание модели):
 ```bash
-cd ~/virda-video-ai-studio
+cd ~/virda-video-ai-studio/android-client
 bash scripts/install_llama_termux.sh
 bash scripts/download_qwen_model.sh
 bash scripts/start_local_brain.sh
