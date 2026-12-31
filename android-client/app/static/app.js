@@ -128,15 +128,16 @@ $("exportFilm")?.addEventListener("click", async () => {
     const exportShots = await Promise.all(shots.map(async shot => ({
       ...shot, image_blob: await VirdaOffline.getShotImage(shot.id)
     })));
+    const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
     const blob = await VirdaMediaExport.render(exportShots, (percent, elapsed) => {
       status.textContent = `Рендер: ${percent}% · ${elapsed} сек. · 1280×720 · WebM`;
-    });
+    }, soundtrack);
     const url = URL.createObjectURL(blob), link = document.createElement("a");
     const safeTitle = (currentProject.title || "virda-film").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 40);
     link.href = url; link.download = `${safeTitle || "virda-film"}.webm`;
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    status.textContent = `Готово: ${(blob.size / 1024 / 1024).toFixed(1)} МБ. Экспорт WebM без аудио. Сцены без изображения оформлены как титульные карточки.`;
+    status.textContent = `Готово: ${(blob.size / 1024 / 1024).toFixed(1)} МБ. WebM ${soundtrack ? "с музыкальной дорожкой" : "без аудио"}. Сцены без изображения оформлены как титульные карточки.`;
     toast("Видеоролик собран и сохранён.");
   } catch (error) {
     status.textContent = error.message || "Не удалось собрать видео.";
