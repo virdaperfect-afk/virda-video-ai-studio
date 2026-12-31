@@ -100,6 +100,34 @@ def test_autonomous_production_requires_workflows():
         assert r.status_code == 400
         assert "workflow" in r.json()["detail"].lower()
 
+def test_production_uses_saved_scene_order():
+    with TestClient(main.app) as client:
+        project = client.post("/api/projects", json={"title": "Порядок сцен", "description": ""}).json()
+        project_id = project["id"]
+        scenes = []
+        for title in ("Первая", "Вторая", "Третья"):
+            scene = client.post(f"/api/projects/{project_id}/shots", json={
+                "title": title, "prompt": f"Описание сцены {title}"
+            }).json()
+            updated = client.put(f"/api/shots/{scene['id']}", json={
+                "title": scene["title"], "prompt": scene["prompt"],
+                "duration": scene["duration"], "aspect_ratio": scene["aspect_ratio"],
+                "subtitle": scene["subtitle"], "transition": scene["transition"],
+                "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+                "prompt_node_id": "6", "prompt_input_key": "text"
+            })
+            assert updated.status_code == 200
+            scenes.append(scene["id"])
+        desired = [scenes[2], scenes[0], scenes[1]]
+        reordered = client.put(
+            f"/api/projects/{project_id}/shots/order", json={"shot_ids": desired}
+        )
+        assert reordered.status_code == 200
+        run = client.post(f"/api/projects/{project_id}/production/start")
+        assert run.status_code == 200
+        assert [task["shot_id"] for task in run.json()["tasks"]] == desired
+
+
 def test_autonomous_production_creates_persistent_run():
     with TestClient(main.app) as client:
         project_id = client.get("/api/projects").json()[0]["id"]
