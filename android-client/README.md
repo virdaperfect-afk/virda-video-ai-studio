@@ -11,6 +11,7 @@ Android-first офлайн-студия для разработки сценар
 - Экспорт WebM прямо в браузере через MediaRecorder; один экспорт ограничен 3 минутами.
 - Две независимые аудиодорожки из локальных файлов — музыка и озвучка: отдельная громкость и старт каждой дорожки, сведение через Web Audio API в WebM. Дорожки сохраняются отдельно для каждого проекта в IndexedDB (до 50 МБ на файл) и восстанавливаются при повторном открытии.
 - FastAPI + SQLite backend, локальный защищённый Bridge для Automate и последовательная очередь задач ComfyUI.
+- Галерея результатов ComfyUI: предпросмотр изображений и видео, а также отдельная ссылка для открытия/сохранения каждого результата.
 - Автоматические тесты backend, Bridge, локального профиля и проверка синтаксиса JavaScript в GitHub Actions.
 
 ## Режимы работы
@@ -46,6 +47,15 @@ bash scripts/start_local_brain.sh
 
 Сцены без изображения оформляются как графические титульные карточки. Экспортёр не создаёт новое видео нейросетью; музыка и озвучка добавляются из сохранённых или выбранных аудиофайлов.
 
+## Результаты ComfyUI
+1. Настрой адрес ComfyUI и при необходимости API-ключ в настройках приложения.
+2. Добавь API workflow для каждой сцены и проверь ID текстового узла и имя поля prompt.
+3. Запусти последовательное производство проекта.
+4. После появления готовых задач результаты отображаются в галерее производства: изображения — как картинки, поддерживаемые видеоформаты — как видеоплееры.
+5. Ссылка рядом с каждым результатом открывает файл отдельно, чтобы его можно было сохранить средствами браузера.
+
+Backend получает метаданные выходного файла из истории ComfyUI и проксирует содержимое через маршрут `/api/production/{run_id}/outputs/{task_id}/{output_index}`. Для одного результата установлен предел 200 МБ. Галерея не означает, что ComfyUI установлен на телефоне или что генерация работает без настроенного внешнего/локального ComfyUI.
+
 ## Текущие ограничения
 - Это рабочая PWA-студия и сборщик аниматиков, а не готовый text-to-video генератор.
 - На Helio G99-Ultra практическая локальная диффузионная генерация видео не заявлена.
@@ -60,10 +70,8 @@ bash scripts/start_local_brain.sh
 ## Лицензии
 Код проекта распространяется по MIT. llama.cpp, Qwen, ComfyUI, Wan и дополнительные модели/узлы имеют отдельные лицензии и условия. Перед распространением или коммерческим использованием проверяй лицензию каждого компонента.
 
-
 ### Scene transitions
 Each scene can choose a hard cut or a short crossfade into the next scene. The setting is stored with the project and works in offline WebM export. Crossfades are capped at 1.2 seconds; this is a lightweight keyframe transition, not a full nonlinear editor.
-
 
 ### Soundtrack controls
 The offline WebM export supports two independent audio files: a looping music track and a voiceover/dialogue track. Each has its own 0–100% gain and start offset in seconds. Both are mixed into the exported WebM. In-app microphone recording is supported in compatible browsers with microphone permission (secure context: HTTPS or localhost). Per-clip audio editing is not yet implemented.
