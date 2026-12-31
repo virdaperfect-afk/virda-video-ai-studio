@@ -41,7 +41,16 @@ async function moveShot(sourceId,targetId){
     await renderStudio();toast("Порядок сцен сохранён");
   }catch(error){toast("Не удалось переставить сцены: "+error.message)}
 }
-async function renderStudio(){if(!currentProject){$("projectTitle").textContent="Нет выбранного проекта";$("sceneCount").textContent="0 сцен";renderTimeline([]);$("shots").innerHTML="";$("productionStatus").textContent="Создай проект, чтобы начать работу.";return;}$("projectTitle").textContent=currentProject.title;const shots=await api(`/api/projects/${currentProject.id}/shots`);$("sceneCount").textContent=`${shots.length} сцен`;renderTimeline(shots);const wrap=$("shots");wrap.innerHTML="";shots.forEach((s,i)=>{const el=document.createElement("article");el.className="shot";el.innerHTML=`<div class="shot-top"><span class="shot-num">СЦЕНА ${String(i+1).padStart(2,"0")}</span><span class="pill"></span></div><h3></h3><p></p><div class="shot-actions"><button class="small-btn generate">▶ Генерировать</button><button class="small-btn edit">Настроить</button><button class="small-btn delete">Удалить</button></div><div class="message"></div>`;el.querySelector(".pill").textContent=`${s.duration} сек · ${s.aspect_ratio}`;el.querySelector("h3").textContent=s.title;el.querySelector("p").textContent=s.prompt;if(s.image_name){const imageTag=document.createElement("div");imageTag.className="image-indicator";imageTag.textContent="✓ Ключевой кадр: "+s.image_name;el.append(imageTag)}el.querySelector(".generate").onclick=()=>generateShot(s,el);el.querySelector(".edit").onclick=()=>openShot(s);el.querySelector(".delete").onclick=async()=>{if(confirm("Удалить сцену?")){await api(`/api/shots/${s.id}`,{method:"DELETE"});renderStudio()}};wrap.append(el)});await refreshProduction()}
+async function restoreProjectAudio(projectId){
+  for(const [inputId,kind] of [["filmSoundtrack","music"],["filmVoiceTrack","voice"]]){
+    const input=$(inputId);if(!input)continue;
+    const stored=await VirdaOffline.getProjectAudio(projectId,kind);
+    const transfer=new DataTransfer();
+    if(stored?.blob)transfer.items.add(new File([stored.blob],stored.name||`${kind}-track`,{type:stored.type||stored.blob.type||"audio/webm"}));
+    input.files=transfer.files;
+  }
+}
+async function renderStudio(){if(!currentProject){$("projectTitle").textContent="Нет выбранного проекта";$("sceneCount").textContent="0 сцен";renderTimeline([]);$("shots").innerHTML="";$("productionStatus").textContent="Создай проект, чтобы начать работу.";return;}$("projectTitle").textContent=currentProject.title;const shots=await api(`/api/projects/${currentProject.id}/shots`);await restoreProjectAudio(currentProject.id);$("sceneCount").textContent=`${shots.length} сцен`;renderTimeline(shots);const wrap=$("shots");wrap.innerHTML="";shots.forEach((s,i)=>{const el=document.createElement("article");el.className="shot";el.innerHTML=`<div class="shot-top"><span class="shot-num">СЦЕНА ${String(i+1).padStart(2,"0")}</span><span class="pill"></span></div><h3></h3><p></p><div class="shot-actions"><button class="small-btn generate">▶ Генерировать</button><button class="small-btn edit">Настроить</button><button class="small-btn delete">Удалить</button></div><div class="message"></div>`;el.querySelector(".pill").textContent=`${s.duration} сек · ${s.aspect_ratio}`;el.querySelector("h3").textContent=s.title;el.querySelector("p").textContent=s.prompt;if(s.image_name){const imageTag=document.createElement("div");imageTag.className="image-indicator";imageTag.textContent="✓ Ключевой кадр: "+s.image_name;el.append(imageTag)}el.querySelector(".generate").onclick=()=>generateShot(s,el);el.querySelector(".edit").onclick=()=>openShot(s);el.querySelector(".delete").onclick=async()=>{if(confirm("Удалить сцену?")){await api(`/api/shots/${s.id}`,{method:"DELETE"});renderStudio()}};wrap.append(el)});await refreshProduction()}
 let activeRun=null,productionTimer=null;
 async function refreshProduction(){if(!currentProject)return;try{const run=await api(`/api/projects/${currentProject.id}/production/latest`);if(!run){$("productionStatus").textContent="Автономный режим готов к запуску.";return}activeRun=run.id;const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=run.status==="waiting_engine"?`План сохранён локально · ${run.tasks.length} сцен ожидают установки видеодвижка.`:`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(["queued","running"].includes(run.status))startProductionPolling()}catch(e){$("productionStatus").textContent=e.message}}
 function startProductionPolling(){if(productionTimer)clearInterval(productionTimer);productionTimer=setInterval(async()=>{if(!activeRun)return;try{const run=await api(`/api/production/${activeRun}`);const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(!["queued","running"].includes(run.status)){clearInterval(productionTimer);productionTimer=null}}catch(e){$("productionStatus").textContent=e.message}},6000)}
@@ -207,8 +216,16 @@ $("recordVoice")?.addEventListener("click",async()=>{
 $("stopVoice")?.addEventListener("click",()=>{
   if(voiceRecorder&&voiceRecorder.state!=="inactive")voiceRecorder.stop();
 });
-$("filmSoundtrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
-$("filmVoiceTrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
+$("filmSoundtrack")?.addEventListener("change",async()=>{
+  if(!currentProject)return;
+  try{const file=$("filmSoundtrack").files?.[0];if(file)await VirdaOffline.saveProjectAudio(currentProject.id,"music",file);else await VirdaOffline.removeProjectAudio(currentProject.id,"music");renderTimeline(cachedTimelineShots)}
+  catch(error){toast("Не удалось сохранить музыку: "+error.message)}
+});
+$("filmVoiceTrack")?.addEventListener("change",async()=>{
+  if(!currentProject)return;
+  try{const file=$("filmVoiceTrack").files?.[0];if(file)await VirdaOffline.saveProjectAudio(currentProject.id,"voice",file);else await VirdaOffline.removeProjectAudio(currentProject.id,"voice");renderTimeline(cachedTimelineShots)}
+  catch(error){toast("Не удалось сохранить озвучку: "+error.message)}
+});
 ["musicVolume","musicStart","voiceVolume","voiceStart"].forEach(id=>$(id)?.addEventListener("input",()=>renderTimeline(cachedTimelineShots)));
 let exportController=null;
 $("cancelExport")?.addEventListener("click",()=>exportController?.abort());
