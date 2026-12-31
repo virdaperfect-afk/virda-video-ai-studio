@@ -370,3 +370,12 @@ def test_export_limits_scene_and_total_image_payload_sizes():
     assert "const maxProjectImageBytes = 100 * 1024 * 1024" in app_js
     assert "imageBlob.size > maxSceneImageBytes" in app_js
     assert "totalImageBytes > maxProjectImageBytes" in app_js
+
+
+def test_export_requires_at_least_one_scene_image():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "let preparedImageCount = 0" in app_js
+    assert "if (imageBlob) preparedImageCount++;" in app_js
+    assert "if (!preparedImageCount) throw new Error" in app_js
+    assert "Добавь хотя бы один ключевой кадр перед экспортом." in app_js
