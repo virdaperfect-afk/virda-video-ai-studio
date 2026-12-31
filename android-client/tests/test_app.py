@@ -434,3 +434,13 @@ def test_export_checks_abort_after_audio_context_resume():
     abort_guard = renderer.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", resume)
     recorder_create = renderer.index("new MediaRecorder(stream", resume)
     assert resume < abort_guard < recorder_create
+
+
+def test_export_rejects_oversized_decoded_images_and_closes_them():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert "const MAX_IMAGE_PIXELS = 16 * 1024 * 1024" in renderer
+    assert "bitmap.width * bitmap.height > MAX_IMAGE_PIXELS" in renderer
+    assert "previousBitmap.width * previousBitmap.height > MAX_IMAGE_PIXELS" in renderer
+    assert "bitmap.close(); bitmap = null;" in renderer
+    assert "previousBitmap.close(); previousBitmap = null;" in renderer
