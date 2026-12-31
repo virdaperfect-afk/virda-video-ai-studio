@@ -20,6 +20,26 @@
     }
     if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineHeight);
   }
+  function waitForFrame(signal) {
+    if (signal?.aborted) return Promise.reject(new Error('Экспорт отменён.'));
+    return new Promise((resolve, reject) => {
+      let frameId = null;
+      const cleanup = () => {
+        if (frameId !== null) cancelAnimationFrame(frameId);
+        signal?.removeEventListener('abort', onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(new Error('Экспорт отменён.'));
+      };
+      signal?.addEventListener('abort', onAbort, {once:true});
+      frameId = requestAnimationFrame(() => {
+        frameId = null;
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      });
+    });
+  }
   function drawFrame(ctx, scene, bitmap, index, total, progress, w, h) {
     ctx.fillStyle = '#10121b'; ctx.fillRect(0, 0, w, h);
     if (bitmap) {
@@ -222,7 +242,7 @@
             lastProgress = overall;
             onProgress(Math.round(overall * 100), Math.round((performance.now() - start) / 1000));
           }
-          await new Promise(resolve => requestAnimationFrame(resolve));
+          await waitForFrame(signal);
         }
         // Release decoded image memory as soon as this scene and its transition are complete.
         if (bitmap?.close) bitmap.close();
