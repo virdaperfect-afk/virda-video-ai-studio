@@ -379,3 +379,12 @@ def test_export_requires_at_least_one_scene_image():
     assert "if (imageBlob) preparedImageCount++;" in app_js
     assert "if (!preparedImageCount) throw new Error" in app_js
     assert "Добавь хотя бы один ключевой кадр перед экспортом." in app_js
+
+
+def test_audio_export_limits_payload_before_decoding():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert "const maxAudioTrackBytes = 50 * 1024 * 1024;" in renderer
+    assert "const maxTotalAudioBytes = 80 * 1024 * 1024;" in renderer
+    assert "if (totalAudioBytes > maxTotalAudioBytes)" in renderer
+    assert renderer.index("if (totalAudioBytes > maxTotalAudioBytes)") < renderer.index("decodeAudioData")
