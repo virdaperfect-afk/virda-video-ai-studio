@@ -466,3 +466,13 @@ def test_export_stops_recording_when_output_exceeds_size_limit():
     assert "if (recordedBytes > MAX_OUTPUT_BYTES)" in renderer
     assert "Экспорт остановлен, чтобы освободить память" in renderer
     assert "if (recorder.state !== 'inactive') recorder.stop();" in renderer
+
+
+def test_export_handles_recorder_errors_without_early_rejected_stop_promise():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    error_handler = renderer[renderer.index("recorder.onerror = event => {"):renderer.index("recorder.onstop = () => stopResolve();")]
+    assert "failure = event.error || new Error('Ошибка видеокодера')" in error_handler
+    assert "stopReject" not in error_handler
+    assert "recorder.onstop = () => stopResolve();" in renderer
+    assert "if (failure) throw failure;" in renderer
