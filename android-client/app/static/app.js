@@ -13,7 +13,7 @@ async function loadProjects(){projects=await api("/api/projects");if(!currentPro
 function renderTimeline(shots){
   const total=shots.reduce((sum,shot)=>sum+Math.max(1,Math.min(60,Number(shot.duration)||5)),0);
   $("timelineDuration").textContent=total+" сек";
-  const video=$("videoTrack"), subtitles=$("subtitleTrack"), audio=$("audioTrack");
+  const video=$("videoTrack"), subtitles=$("subtitleTrack"), audio=$("audioTrack"), voice=$("voiceTrack");
   video.innerHTML=""; subtitles.innerHTML="";
   shots.forEach((shot,index)=>{
     const seconds=Math.max(1,Math.min(60,Number(shot.duration)||5));
@@ -21,9 +21,12 @@ function renderTimeline(shots){
     const clip=document.createElement("button");clip.type="button";clip.draggable=true;clip.className="timeline-clip";clip.style.flexBasis=width+"%";clip.title=shot.title+" · "+seconds+" сек";clip.innerHTML='<b></b><small></small>';clip.querySelector("b").textContent=String(index+1).padStart(2,"0")+" · "+shot.title;clip.querySelector("small").textContent=seconds+" сек";clip.onclick=()=>openShot(shot);clip.ondragstart=event=>{event.dataTransfer.setData("text/plain",shot.id);event.dataTransfer.effectAllowed="move"};clip.ondragover=event=>{event.preventDefault();clip.classList.add("timeline-drop-target")};clip.ondragleave=()=>clip.classList.remove("timeline-drop-target");clip.ondrop=async event=>{event.preventDefault();clip.classList.remove("timeline-drop-target");const dragged=event.dataTransfer.getData("text/plain");if(dragged&&dragged!==shot.id)await moveShot(dragged,shot.id)};video.append(clip);
     const caption=document.createElement("button");caption.type="button";caption.className="timeline-clip subtitle-clip";caption.style.flexBasis=width+"%";caption.title=shot.subtitle||"Субтитр не задан";caption.textContent=shot.subtitle||"—";caption.onclick=()=>openShot(shot);caption.draggable=true;caption.ondragstart=event=>{event.dataTransfer.setData("text/plain",shot.id);event.dataTransfer.effectAllowed="move"};caption.ondragover=event=>event.preventDefault();caption.ondrop=async event=>{event.preventDefault();const dragged=event.dataTransfer.getData("text/plain");if(dragged&&dragged!==shot.id)await moveShot(dragged,shot.id)};subtitles.append(caption);
   });
-  audio.innerHTML="";
-  const music=$("filmSoundtrack")?.files?.[0];
-  const audioClip=document.createElement("div");audioClip.className="timeline-audio-clip";const start=Math.max(0,Math.min(total,Number($("musicStart")?.value)||0));const volume=Math.max(0,Math.min(100,Number($("musicVolume")?.value)||0));audioClip.textContent=music?`♫ ${music.name} · старт ${start} сек · громкость ${volume}%`:"♫ Музыкальная дорожка · не добавлена";audio.append(audioClip);
+  const describe=(element,file,kind,startId,volumeId,icon,empty)=>{
+    element.innerHTML="";const start=Math.max(0,Math.min(total,Number($(startId)?.value)||0));const volume=Math.max(0,Math.min(100,Number($(volumeId)?.value)||0));
+    const clip=document.createElement("div");clip.className="timeline-audio-clip";clip.textContent=file?`${icon} ${file.name} · старт ${start} сек · громкость ${volume}%`:empty;element.append(clip);
+  };
+  describe(audio,$("filmSoundtrack")?.files?.[0],"music","musicStart","musicVolume","♫","♫ Музыкальная дорожка · не добавлена");
+  describe(voice,$("filmVoiceTrack")?.files?.[0],"voice","voiceStart","voiceVolume","🎙","🎙 Дорожка озвучки · не добавлена");
 }
 async function moveShot(sourceId,targetId){
   if(!currentProject)return;
@@ -144,6 +147,8 @@ refreshBrainStatus();
 
 
 $("filmSoundtrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
+$("filmVoiceTrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
+["musicVolume","musicStart","voiceVolume","voiceStart"].forEach(id=>$(id)?.addEventListener("input",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));}));
 $("exportFilm")?.addEventListener("click", async () => {
   if (!currentProject) { toast("Сначала выбери проект"); return; }
   const button = $("exportFilm"), status = $("exportStatus");
@@ -156,16 +161,17 @@ $("exportFilm")?.addEventListener("click", async () => {
       ...shot, image_blob: await VirdaOffline.getShotImage(shot.id)
     })));
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
-    const audioSettings = {volume: Number($("musicVolume")?.value ?? 70), startOffset: Number($("musicStart")?.value ?? 0)};
+    const audioSettings = {music:{volume:Number($("musicVolume")?.value ?? 70),startOffset:Number($("musicStart")?.value ?? 0)},voice:{volume:Number($("voiceVolume")?.value ?? 100),startOffset:Number($("voiceStart")?.value ?? 0)}};
+    const voiceTrack = $("filmVoiceTrack")?.files?.[0] || null;
     const blob = await VirdaMediaExport.render(exportShots, (percent, elapsed) => {
       status.textContent = `Рендер: ${percent}% · ${elapsed} сек. · 1280×720 · WebM`;
-    }, soundtrack, audioSettings);
+    }, {music:soundtrack,voice:voiceTrack}, audioSettings);
     const url = URL.createObjectURL(blob), link = document.createElement("a");
     const safeTitle = (currentProject.title || "virda-film").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 40);
     link.href = url; link.download = `${safeTitle || "virda-film"}.webm`;
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    status.textContent = `Готово: ${(blob.size / 1024 / 1024).toFixed(1)} МБ. WebM ${soundtrack ? "с музыкальной дорожкой" : "без аудио"}. Сцены без изображения оформлены как титульные карточки.`;
+    status.textContent = `Готово: ${(blob.size / 1024 / 1024).toFixed(1)} МБ. WebM ${soundtrack || voiceTrack ? "с аудиодорожками" : "без аудио"}. Сцены без изображения оформлены как титульные карточки.`;
     toast("Видеоролик собран и сохранён.");
   } catch (error) {
     status.textContent = error.message || "Не удалось собрать видео.";
