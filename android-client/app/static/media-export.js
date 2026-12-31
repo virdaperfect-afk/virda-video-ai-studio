@@ -45,7 +45,7 @@
     ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(72, 30, w - 144, 3);
     ctx.fillStyle = '#b7a5ff'; ctx.fillRect(72, 30, (w - 144) * Math.max(0, Math.min(1, progress)), 3);
   }
-  async function render(shots, onProgress = () => {}) {
+  async function render(shots, onProgress = () => {}, soundtrack = null) {
     if (!Array.isArray(shots) || !shots.length) throw new Error('В проекте пока нет сцен.');
     if (!HTMLCanvasElement.prototype.captureStream || !window.MediaRecorder)
       throw new Error('Этот браузер не поддерживает автономный видеорендер. Открой Virda в Chrome на Android.');
@@ -59,10 +59,31 @@
     const ctx = canvas.getContext('2d', {alpha: false});
     if (!ctx) throw new Error('Не удалось создать видеокадр на устройстве.');
     const stream = canvas.captureStream(FPS);
+    let audioContext = null, audioSource = null;
+    if (soundtrack) {
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) throw new Error('Web Audio API недоступен в этом браузере.');
+        audioContext = new AudioContextClass();
+        const audioBuffer = await audioContext.decodeAudioData(await soundtrack.arrayBuffer());
+        const destination = audioContext.createMediaStreamDestination();
+        audioSource = audioContext.createBufferSource();
+        audioSource.buffer = audioBuffer;
+        audioSource.loop = true;
+        audioSource.connect(destination);
+        stream.addTrack(destination.stream.getAudioTracks()[0]);
+        await audioContext.resume();
+      } catch (error) {
+        stream.getTracks().forEach(track => track.stop());
+        if (audioContext) await audioContext.close().catch(() => {});
+        throw new Error('Не удалось подготовить музыкальную дорожку: ' + (error.message || error));
+      }
+    }
     let recorder;
     try { recorder = new MediaRecorder(stream, {mimeType, videoBitsPerSecond: BITRATE}); }
     catch (error) {
       stream.getTracks().forEach(track => track.stop());
+      if (audioContext) await audioContext.close().catch(() => {});
       throw new Error('Не удалось запустить видеокодер: ' + (error.message || error));
     }
     const chunks = [], bitmaps = [];
@@ -74,6 +95,7 @@
     const start = performance.now(); let lastProgress = 0;
     try {
       recorder.start(1000);
+      if (audioSource) audioSource.start(0);
       for (let i = 0; i < shots.length; i++) {
         const shot = shots[i]; let bitmap = null;
         if (shot.image_blob) { try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); } catch (_) {} }
@@ -102,7 +124,9 @@
       throw error;
     } finally {
       bitmaps.forEach(bitmap => { if (bitmap.close) bitmap.close(); });
+      if (audioSource) { try { audioSource.stop(); } catch (_) {} }
       stream.getTracks().forEach(track => track.stop());
+      if (audioContext) await audioContext.close().catch(() => {});
     }
   }
   window.VirdaMediaExport = {render, width: WIDTH, height: HEIGHT, maxSeconds: MAX_TOTAL_SECONDS};
