@@ -691,5 +691,5 @@ def test_offline_scene_image_and_metadata_are_removed_in_one_transaction():
     assert "db.transaction(['shot_images', 'shots'], 'readwrite')" in remove
     assert "tx.objectStore('shot_images').delete(shotId)" in remove
     assert "tx.objectStore('shots').get(shotId)" in remove
-    assert "shots.put(shot)" in remove
+    assert "tx.objectStore('shots').put(shot)" in remove
     assert "tx.oncomplete = resolve;" in remove
