@@ -669,7 +669,7 @@ def test_service_worker_cache_version_refreshes_offline_app_shell():
     root = Path(__file__).resolve().parents[1]
     static = root / "app" / "static"
     sw = (static / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "virda-video-offline-v7";' in sw
+    assert 'const CACHE = "virda-video-offline-v8";' in sw
     for asset in ["/static/app.js", "/static/offline-store.js", "/static/media-export.js"]:
         assert asset in sw
 
@@ -749,13 +749,36 @@ def test_offline_project_deletion_cleans_all_related_stores_atomically():
     start = store.index("async function deleteProject")
     end = store.index("async function reorderShots", start)
     delete_project = store[start:end]
-    assert "db.transaction(['projects', 'shots', 'shot_images', 'runs', 'jobs'], 'readwrite')" in delete_project
+    assert "db.transaction(['projects', 'shots', 'shot_images', 'runs', 'jobs', 'project_media'], 'readwrite')" in delete_project
     for operation in ["projects.get(projectId)", "shots.getAll()", "runs.getAll()", "jobs.getAll()"]:
         assert operation in delete_project
     assert "shotIds.forEach(id => images.delete(id))" in delete_project
     assert "await deleteProject(m[1])" in store
 
 
+def test_project_audio_tracks_are_saved_and_restored_from_indexeddb():
+    root = Path(__file__).resolve().parents[1]
+    store = (root / "app" / "static" / "offline-store.js").read_text(encoding="utf-8")
+    start = store.index("async function saveProjectAudio")
+    end = store.index("async function deleteProject", start)
+    audio = store[start:end]
+    assert "db.transaction(['projects', 'project_media'], 'readwrite')" in audio
+    assert "file.type.startsWith('audio/')" in audio
+    assert "file.size > 50 * 1024 * 1024" in audio
+    assert "`${projectId}:${kind}`" in audio
+    assert "async function getProjectAudio" in audio
+    assert "async function removeProjectAudio" in audio
+    assert "project_media" in store[store.index("async function deleteProject"):store.index("async function reorderShots")]
+    assert "results.media.filter(item => item.project_id === projectId)" in store
+
+
+def test_project_audio_is_restored_when_switching_projects():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "async function restoreProjectAudio(projectId)" in app_js
+    assert "await restoreProjectAudio(currentProject.id)" in app_js
+    assert 'saveProjectAudio(currentProject.id,"music",file)' in app_js
+    assert 'saveProjectAudio(currentProject.id,"voice",file)' in app_js
 def test_project_list_exposes_confirmed_delete_action_and_empty_state():
     root = Path(__file__).resolve().parents[1]
     app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
