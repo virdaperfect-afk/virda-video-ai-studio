@@ -254,9 +254,9 @@ def test_soundtrack_volume_and_start_offset_controls_are_wired_to_export():
     assert 'id="musicVolume"' in html
     assert 'id="musicStart"' in html
     assert 'audioSettings' in app_js
-    assert 'audioSettings.volume' in export_js
-    assert 'audioSettings.startOffset' in export_js
-    assert 'audioGain.gain.value' in export_js
+    assert 'audioSettings[item.key]' in export_js
+    assert 'settings.startOffset' in export_js
+    assert 'gain.gain.value' in export_js
 
 
 def test_independent_voiceover_and_music_tracks_are_mixed_separately():
