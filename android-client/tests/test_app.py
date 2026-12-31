@@ -273,3 +273,15 @@ def test_independent_voiceover_and_music_tracks_are_mixed_separately():
     assert 'audioSettings[item.key]' in exporter
     assert 'source.loop = item.key === "music"' in exporter
     assert 'audioSources.forEach' in exporter
+
+
+def test_microphone_voiceover_recording_is_wired_to_voice_track():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app/static/index.html").read_text(encoding="utf-8")
+    app_js = (root / "app/static/app.js").read_text(encoding="utf-8")
+    assert 'id="recordVoice"' in html
+    assert 'id="stopVoice"' in html
+    assert 'id="voiceRecordStatus"' in html
+    assert 'navigator.mediaDevices.getUserMedia' in app_js
+    assert 'new MediaRecorder' in app_js
+    assert 'filmVoiceTrack").files=transfer.files' in app_js
