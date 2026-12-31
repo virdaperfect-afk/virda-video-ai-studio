@@ -352,3 +352,12 @@ def test_export_reports_unreadable_scene_images():
     exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
     assert "Не удалось открыть изображение сцены" in exporter
     assert "catch (error) { throw new Error" in exporter
+
+
+def test_export_cancellation_is_checked_during_audio_preparation():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    audio_loop = exporter.index("for (const item of activeAudioFiles)")
+    audio_decode = exporter.index("await audioContext.decodeAudioData", audio_loop)
+    assert exporter.index("if (signal?.aborted)", audio_loop) < audio_decode
+    assert "if (signal?.aborted) throw new Error('Экспорт отменён.');" in exporter[audio_decode:]
