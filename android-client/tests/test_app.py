@@ -852,3 +852,86 @@ def test_production_output_proxy_enforces_limit_during_streaming():
     assert 'len(body) + len(chunk) > max_bytes' in route
     assert route.index('len(body) + len(chunk) > max_bytes') < route.index('body.extend(chunk)')
     assert 'await client.get(f"{base}/view"' not in route
+
+
+class _FakeComfyStream:
+    def __init__(self, chunks, headers=None):
+        self.chunks = chunks
+        self.headers = headers or {"content-type": "video/mp4"}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    def raise_for_status(self):
+        return None
+
+    async def aiter_bytes(self):
+        for chunk in self.chunks:
+            yield chunk
+
+
+class _FakeComfyClient:
+    def __init__(self, chunks, headers=None):
+        self.stream_response = _FakeComfyStream(chunks, headers)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    def stream(self, method, url, **kwargs):
+        assert method == "GET"
+        assert url == "http://comfy.test/view"
+        assert kwargs["params"]["filename"] == "scene.mp4"
+        return self.stream_response
+
+
+def _production_output_fixture(client):
+    project_id = client.get("/api/projects").json()[0]["id"]
+    shot = client.get(f"/api/projects/{project_id}/shots").json()[0]
+    payload = {
+        "title": shot["title"], "prompt": shot["prompt"],
+        "duration": shot["duration"], "aspect_ratio": shot["aspect_ratio"],
+        "workflow": '{"6":{"inputs":{"text":"placeholder"}}}',
+        "prompt_node_id": "6", "prompt_input_key": "text"
+    }
+    assert client.put(f"/api/shots/{shot['id']}", json=payload).status_code == 200
+    run = client.post(f"/api/projects/{project_id}/production/start").json()
+    task_id = run["tasks"][0]["id"]
+    with main.db() as con:
+        con.execute("UPDATE production_tasks SET outputs=? WHERE id=?",
+                    ('[{"filename":"scene.mp4","subfolder":"","type":"output"}]', task_id))
+    return run["id"], task_id
+
+
+def test_production_output_proxy_streams_valid_media(monkeypatch):
+    monkeypatch.setattr(main, "load_settings", lambda: ("http://comfy.test", ""))
+    monkeypatch.setattr(
+        main.httpx, "AsyncClient",
+        lambda **kwargs: _FakeComfyClient([b"video-", b"payload"])
+    )
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 200
+        assert response.content == b"video-payload"
+        assert response.headers["content-type"] == "video/mp4"
+        assert response.headers["cache-control"] == "no-store"
+
+
+def test_production_output_proxy_rejects_oversized_stream(monkeypatch):
+    monkeypatch.setattr(main, "load_settings", lambda: ("http://comfy.test", ""))
+    monkeypatch.setattr(
+        main.httpx, "AsyncClient",
+        lambda **kwargs: _FakeComfyClient([b"123456", b"789012"])
+    )
+    monkeypatch.setattr(main, "PRODUCTION_OUTPUT_MAX_BYTES", 10, raising=False)
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 413
+        assert "лимит 200 МБ" in response.json()["detail"]
