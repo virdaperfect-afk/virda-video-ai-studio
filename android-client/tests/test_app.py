@@ -444,3 +444,11 @@ def test_export_rejects_oversized_decoded_images_and_closes_them():
     assert "previousBitmap.width * previousBitmap.height > MAX_IMAGE_PIXELS" in renderer
     assert "bitmap.close(); bitmap = null;" in renderer
     assert "previousBitmap.close(); previousBitmap = null;" in renderer
+
+
+def test_export_rejects_output_file_over_250_megabytes():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert "const maxOutputBytes = 250 * 1024 * 1024" in renderer
+    assert "if (blob.size > maxOutputBytes)" in renderer
+    assert "Готовый файл превышает 250 МБ" in renderer
