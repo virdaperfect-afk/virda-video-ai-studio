@@ -149,7 +149,11 @@
       }
       chunks.push(event.data);
     };
-    recorder.onerror = event => { failure = event.error || new Error('Ошибка видеокодера'); stopReject(failure); };
+    recorder.onerror = event => {
+      failure = event.error || new Error('Ошибка видеокодера');
+      // MediaRecorder emits dataavailable and then stop after an error; resolve there
+      // so the render loop can observe failure without an early unhandled rejection.
+    };
     recorder.onstop = () => stopResolve();
     const start = performance.now(); let lastProgress = 0;
     try {
