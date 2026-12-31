@@ -154,6 +154,9 @@
           }
           await new Promise(resolve => requestAnimationFrame(resolve));
         }
+        // Release decoded image memory as soon as this scene and its transition are complete.
+        if (bitmap?.close) bitmap.close();
+        if (previousBitmap?.close) previousBitmap.close();
       }
       recorder.stop(); await stopped;
       if (failure) throw failure;
