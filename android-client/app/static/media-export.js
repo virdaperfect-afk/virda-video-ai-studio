@@ -140,6 +140,7 @@
     recorder.onstop = () => stopResolve();
     const start = performance.now(); let lastProgress = 0;
     try {
+      if (signal?.aborted) throw new Error('Экспорт отменён.');
       recorder.start(1000);
       audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset));
       for (let i = 0; i < shots.length; i++) {
