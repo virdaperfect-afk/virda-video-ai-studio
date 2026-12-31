@@ -922,6 +922,7 @@ def test_production_output_proxy_streams_valid_media(monkeypatch):
         assert response.content == b"video-payload"
         assert response.headers["content-type"] == "video/mp4"
         assert response.headers["cache-control"] == "no-store"
+        assert response.headers["x-content-type-options"] == "nosniff"
 
 
 def test_production_output_proxy_rejects_oversized_stream(monkeypatch):
