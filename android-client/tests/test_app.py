@@ -531,3 +531,12 @@ def test_export_limits_decoded_audio_memory_before_creating_audio_sources():
     reject = exporter.index("if (decodedAudioBytes > maxDecodedAudioBytes)")
     create_source = exporter.index("const source = audioContext.createBufferSource()", decoded_size)
     assert decoded_limit < decoded_size < reject < create_source
+
+
+def test_export_checks_cancellation_after_reading_audio_file_before_decode():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    read_audio = exporter.index("const audioData = await item.file.arrayBuffer();")
+    abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", read_audio)
+    decode_audio = exporter.index("await audioContext.decodeAudioData(audioData)", read_audio)
+    assert read_audio < abort_check < decode_audio
