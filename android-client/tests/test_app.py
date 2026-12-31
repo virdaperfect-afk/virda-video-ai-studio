@@ -425,3 +425,12 @@ def test_export_checks_abort_before_recorder_start():
     recorder_start = renderer.index("recorder.start(1000)")
     abort_guard = renderer.rindex("if (signal?.aborted) throw new Error('Экспорт отменён.');", 0, recorder_start)
     assert abort_guard < recorder_start
+
+
+def test_export_checks_abort_after_audio_context_resume():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    resume = renderer.index("await audioContext.resume();")
+    abort_guard = renderer.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", resume)
+    recorder_create = renderer.index("new MediaRecorder(stream", resume)
+    assert resume < abort_guard < recorder_create
