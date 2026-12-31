@@ -64,8 +64,14 @@ const VirdaOffline = (() => {
     if (!shot) throw new Error('Сцена не найдена.');
     const type = jpeg ? 'image/jpeg' : png ? 'image/png' : 'image/webp';
     const name = (file.name || 'keyframe').slice(0, 120);
-    await put('shot_images', {id: shotId, blob: file, type, name, size: file.size});
-    await put('shots', {...shot, image_name: name, image_type: type, image_size: file.size});
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['shot_images', 'shots'], 'readwrite');
+      watchTransaction(tx, reject);
+      tx.objectStore('shot_images').put({id: shotId, blob: file, type, name, size: file.size});
+      tx.objectStore('shots').put({...shot, image_name: name, image_type: type, image_size: file.size});
+      tx.oncomplete = resolve;
+    });
     return true;
   }
   async function getShotImage(shotId) {
