@@ -571,3 +571,13 @@ def test_export_checks_cancellation_before_starting_each_audio_track():
     abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", audio_loop)
     source_start = exporter.index("source.start(audioContext.currentTime+startOffset)", audio_loop)
     assert audio_loop < abort_check < source_start
+
+
+def test_audio_timeline_controls_update_without_reloading_project_scenes():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "let cachedTimelineShots=[];" in app_js
+    assert "cachedTimelineShots=shots;" in app_js
+    listener = app_js[app_js.index('["musicVolume","musicStart","voiceVolume","voiceStart"]'):app_js.index("let exportController")]
+    assert "renderTimeline(cachedTimelineShots)" in listener
+    assert "await api(" not in listener
