@@ -293,3 +293,16 @@ def test_empty_microphone_recording_does_not_replace_voice_track():
     assert "if(!blob.size)" in app_js
     assert "Пустая запись не добавлена" in app_js
     assert "voiceRecorder=null;voiceChunks=[]" in app_js
+
+
+def test_offline_export_can_be_cancelled_and_cleans_up():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app" / "static" / "index.html").read_text(encoding="utf-8")
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert 'id="cancelExport"' in html
+    assert "new AbortController()" in app_js
+    assert "exportController?.abort()" in app_js
+    assert "exportController.signal" in app_js
+    assert "signal?.aborted" in exporter
+    assert "stream.getTracks().forEach(track => track.stop())" in exporter
