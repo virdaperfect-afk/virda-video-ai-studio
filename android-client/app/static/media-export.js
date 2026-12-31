@@ -132,7 +132,10 @@
       for (let i = 0; i < shots.length; i++) {
         if (signal?.aborted) throw new Error('Экспорт отменён.');
         const shot = shots[i]; let bitmap = null;
-        if (shot.image_blob) { try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); } catch (_) {} }
+        if (shot.image_blob) {
+          try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); }
+          catch (error) { throw new Error('Не удалось открыть изображение сцены «' + (shot.title || (i + 1)) + '»: ' + (error.message || error)); }
+        }
         const sceneMs = durations[i] * 1000, sceneStart = performance.now();
         const transitionMs = i > 0 && shot.transition === 'fade' ? Math.min(1200, sceneMs * .3) : 0;
         let previousBitmap = null;
