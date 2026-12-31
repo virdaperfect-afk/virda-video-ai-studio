@@ -597,7 +597,7 @@ async def production_output(run_id: str, task_id: str, output_index: int):
     except httpx.HTTPError:
         raise HTTPException(502, "Не удалось получить результат из ComfyUI")
     safe_name = filename.replace("\\", "_").replace('"', "_")
-    return Response(content=bytes(body), media_type=media_type, headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"})
+    return Response(content=bytes(body), media_type=media_type, headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 @app.get("/api/brain/config")
 def get_brain_config():
