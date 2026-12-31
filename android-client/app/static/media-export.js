@@ -92,8 +92,10 @@
         audioContext = new AudioContextClass();
         const destination = audioContext.createMediaStreamDestination();
         for (const item of activeAudioFiles) {
+          if (signal?.aborted) throw new Error('Экспорт отменён.');
           const settings = audioSettings[item.key] || (item.key === "music" ? audioSettings : {});
           const audioBuffer = await audioContext.decodeAudioData(await item.file.arrayBuffer());
+          if (signal?.aborted) throw new Error('Экспорт отменён.');
           const source = audioContext.createBufferSource();
           source.buffer = audioBuffer;
           source.loop = item.key === "music";
@@ -109,6 +111,7 @@
         audioSources.forEach(({source})=>{try{source.stop()}catch(_){}});
         stream.getTracks().forEach(track => track.stop());
         if (audioContext) await audioContext.close().catch(() => {});
+        if (signal?.aborted) throw new Error('Экспорт отменён.');
         throw new Error('Не удалось подготовить аудиодорожки: ' + (error.message || error));
       }
     }
