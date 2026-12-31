@@ -199,6 +199,7 @@ $("exportFilm")?.addEventListener("click", async () => {
     if (totalSeconds > 180) throw new Error("Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.");
     const exportShots = [];
     let totalImageBytes = 0;
+    let preparedImageCount = 0;
     const maxSceneImageBytes = 30 * 1024 * 1024;
     const maxProjectImageBytes = 100 * 1024 * 1024;
     for (let index = 0; index < shots.length; index++) {
@@ -211,9 +212,11 @@ $("exportFilm")?.addEventListener("click", async () => {
         totalImageBytes += imageBlob.size;
         if (totalImageBytes > maxProjectImageBytes) throw new Error("Общий размер изображений превышает 100 МБ. Уменьши изображения или раздели фильм на части.");
       }
+      if (imageBlob) preparedImageCount++;
       exportShots.push({...shot, image_blob: imageBlob});
     }
     if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
+    if (!preparedImageCount) throw new Error("В проекте нет изображений сцен. Добавь хотя бы один ключевой кадр перед экспортом.");
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
     const audioSettings = {music:{volume:Number($("musicVolume")?.value ?? 70),startOffset:Number($("musicStart")?.value ?? 0)},voice:{volume:Number($("voiceVolume")?.value ?? 100),startOffset:Number($("voiceStart")?.value ?? 0)}};
     const voiceTrack = $("filmVoiceTrack")?.files?.[0] || null;
