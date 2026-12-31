@@ -677,6 +677,9 @@ def test_offline_scene_image_and_metadata_are_saved_in_one_transaction():
     assert "tx.objectStore('shots').put(" in save
     assert save.index("tx.objectStore('shot_images').put(") < save.index("tx.oncomplete = resolve;")
     assert save.index("tx.objectStore('shots').put(") < save.index("tx.oncomplete = resolve;")
+    assert "const request = shots.get(shotId)" in save
+    assert "request.onsuccess = () =>" in save
+    assert "request.onerror = () => reject(request.error)" in save
 
 
 def test_offline_scene_image_and_metadata_are_removed_in_one_transaction():
