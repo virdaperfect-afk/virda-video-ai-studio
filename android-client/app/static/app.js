@@ -23,7 +23,7 @@ function renderTimeline(shots){
   });
   audio.innerHTML="";
   const music=$("filmSoundtrack")?.files?.[0];
-  const audioClip=document.createElement("div");audioClip.className="timeline-audio-clip";audioClip.textContent=music?"♫ "+music.name+" · повтор на протяжении фильма":"♫ Музыкальная дорожка · не добавлена";audio.append(audioClip);
+  const audioClip=document.createElement("div");audioClip.className="timeline-audio-clip";const start=Math.max(0,Math.min(total,Number($("musicStart")?.value)||0));const volume=Math.max(0,Math.min(100,Number($("musicVolume")?.value)||0));audioClip.textContent=music?`♫ ${music.name} · старт ${start} сек · громкость ${volume}%`:"♫ Музыкальная дорожка · не добавлена";audio.append(audioClip);
 }
 async function moveShot(sourceId,targetId){
   if(!currentProject)return;
@@ -156,9 +156,10 @@ $("exportFilm")?.addEventListener("click", async () => {
       ...shot, image_blob: await VirdaOffline.getShotImage(shot.id)
     })));
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
+    const audioSettings = {volume: Number($("musicVolume")?.value ?? 70), startOffset: Number($("musicStart")?.value ?? 0)};
     const blob = await VirdaMediaExport.render(exportShots, (percent, elapsed) => {
       status.textContent = `Рендер: ${percent}% · ${elapsed} сек. · 1280×720 · WebM`;
-    }, soundtrack);
+    }, soundtrack, audioSettings);
     const url = URL.createObjectURL(blob), link = document.createElement("a");
     const safeTitle = (currentProject.title || "virda-film").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 40);
     link.href = url; link.download = `${safeTitle || "virda-film"}.webm`;
