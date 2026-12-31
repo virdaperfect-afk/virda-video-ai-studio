@@ -18,18 +18,38 @@ const VirdaOffline = (() => {
     });
     return dbPromise;
   }
+  function watchTransaction(tx, reject) {
+    const fail = () => reject(tx.error || new Error('Операция локального хранилища прервана'));
+    tx.onerror = fail;
+    tx.onabort = fail;
+  }
   async function all(store) {
     const db = await open();
-    return new Promise((resolve,reject) => { const tx=db.transaction(store,'readonly'); const r=tx.objectStore(store).getAll(); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error); });
+    return new Promise((resolve,reject) => {
+      const tx=db.transaction(store,'readonly'); watchTransaction(tx,reject);
+      const r=tx.objectStore(store).getAll(); r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error);
+    });
   }
   async function get(store,id) {
-    const db=await open(); return new Promise((resolve,reject)=>{const r=db.transaction(store,'readonly').objectStore(store).get(id);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);});
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(store,'readonly'); watchTransaction(tx,reject);
+      const r=tx.objectStore(store).get(id);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);
+    });
   }
   async function put(store,value) {
-    const db=await open(); return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=()=>resolve(value);tx.onerror=()=>reject(tx.error);});
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(store,'readwrite'); watchTransaction(tx,reject);
+      tx.objectStore(store).put(value);tx.oncomplete=()=>resolve(value);
+    });
   }
   async function del(store,id) {
-    const db=await open(); return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).delete(id);tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error);});
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(store,'readwrite'); watchTransaction(tx,reject);
+      tx.objectStore(store).delete(id);tx.oncomplete=()=>resolve(true);
+    });
   }
   async function saveShotImage(shotId, file) {
     if (!file || !(file instanceof Blob)) throw new Error('Выбери файл изображения.');
