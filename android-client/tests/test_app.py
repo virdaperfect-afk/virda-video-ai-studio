@@ -521,3 +521,13 @@ def test_export_checks_audio_payload_limits_before_loading_scene_images():
     assert audio_check < image_load
     assert "const maxTotalAudioBytes = 80 * 1024 * 1024" in app_js
     assert "file.size > maxAudioTrackBytes" in app_js
+
+
+def test_export_limits_decoded_audio_memory_before_creating_audio_sources():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    decoded_limit = exporter.index("const maxDecodedAudioBytes = 160 * 1024 * 1024")
+    decoded_size = exporter.index("decodedAudioBytes += audioBuffer.length * audioBuffer.numberOfChannels * 4")
+    reject = exporter.index("if (decodedAudioBytes > maxDecodedAudioBytes)")
+    create_source = exporter.index("const source = audioContext.createBufferSource()", decoded_size)
+    assert decoded_limit < decoded_size < reject < create_source
