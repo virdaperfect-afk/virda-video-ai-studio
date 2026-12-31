@@ -198,11 +198,20 @@ $("exportFilm")?.addEventListener("click", async () => {
     const totalSeconds = shots.reduce((sum, shot) => sum + Math.max(1, Math.min(60, Number(shot.duration) || 5)), 0);
     if (totalSeconds > 180) throw new Error("Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.");
     const exportShots = [];
+    let totalImageBytes = 0;
+    const maxSceneImageBytes = 30 * 1024 * 1024;
+    const maxProjectImageBytes = 100 * 1024 * 1024;
     for (let index = 0; index < shots.length; index++) {
       if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
       status.textContent = `Подготовка кадров: ${index + 1}/${shots.length}… Можно отменить экспорт.`;
       const shot = shots[index];
-      exportShots.push({...shot, image_blob: await VirdaOffline.getShotImage(shot.id)});
+      const imageBlob = await VirdaOffline.getShotImage(shot.id);
+      if (imageBlob) {
+        if (imageBlob.size > maxSceneImageBytes) throw new Error(`Изображение сцены «${shot.title}» слишком большое. Максимум — 30 МБ на изображение.`);
+        totalImageBytes += imageBlob.size;
+        if (totalImageBytes > maxProjectImageBytes) throw new Error("Общий размер изображений превышает 100 МБ. Уменьши изображения или раздели фильм на части.");
+      }
+      exportShots.push({...shot, image_blob: imageBlob});
     }
     if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
