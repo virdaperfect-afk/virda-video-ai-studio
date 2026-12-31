@@ -92,6 +92,7 @@ def init_db():
             con.execute("INSERT INTO shots(id,project_id,title,prompt,duration,aspect_ratio,created_at) VALUES(?,?,?,?,?,?,?)",(str(uuid.uuid4()),pid,"Первая сцена","Кинематографичный общий план горного озера на рассвете, туман, плавное движение камеры",5,"16:9",time.time()))
 
 _director_task: asyncio.Task | None = None
+PRODUCTION_OUTPUT_MAX_BYTES = 200 * 1024 * 1024
 DIRECTOR_TASK_TIMEOUT_SECONDS = max(60, int(os.getenv("VIRDA_DIRECTOR_TIMEOUT_SECONDS", "1800")))
 
 
@@ -570,7 +571,7 @@ async def production_output(run_id: str, task_id: str, output_index: int):
     if not base:
         raise HTTPException(503, "ComfyUI не настроен")
     headers = {"X-API-Key": key} if key else {}
-    max_bytes = 200 * 1024 * 1024
+    max_bytes = PRODUCTION_OUTPUT_MAX_BYTES
     body = bytearray()
     media_type = "application/octet-stream"
     try:
