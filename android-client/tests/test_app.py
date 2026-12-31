@@ -669,7 +669,7 @@ def test_service_worker_cache_version_refreshes_offline_app_shell():
     root = Path(__file__).resolve().parents[1]
     static = root / "app" / "static"
     sw = (static / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "virda-video-offline-v6";' in sw
+    assert 'const CACHE = "virda-video-offline-v7";' in sw
     for asset in ["/static/app.js", "/static/offline-store.js", "/static/media-export.js"]:
         assert asset in sw
 
@@ -741,3 +741,26 @@ def test_offline_scene_reordering_is_atomic_and_validated():
     assert "new Set(shotIds).size !== shots.length" in reorder
     assert "store.put({...byId.get(id), position})" in reorder
     assert "return reorderShots(m[1],body.shot_ids)" in store
+
+
+def test_offline_project_deletion_cleans_all_related_stores_atomically():
+    root = Path(__file__).resolve().parents[1]
+    store = (root / "app" / "static" / "offline-store.js").read_text(encoding="utf-8")
+    start = store.index("async function deleteProject")
+    end = store.index("async function reorderShots", start)
+    delete_project = store[start:end]
+    assert "db.transaction(['projects', 'shots', 'shot_images', 'runs', 'jobs'], 'readwrite')" in delete_project
+    for operation in ["projects.get(projectId)", "shots.getAll()", "runs.getAll()", "jobs.getAll()"]:
+        assert operation in delete_project
+    assert "shotIds.forEach(id => images.delete(id))" in delete_project
+    assert "await deleteProject(m[1])" in store
+
+
+def test_project_list_exposes_confirmed_delete_action_and_empty_state():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'remove.textContent="Удалить проект"' in app_js
+    assert 'method:"DELETE"' in app_js
+    assert 'Удалить проект «${p.title}» вместе со всеми сценами и материалами?' in app_js
+    assert 'if(!currentProject){' in app_js
+    assert 'Создай проект, чтобы начать работу.' in app_js
