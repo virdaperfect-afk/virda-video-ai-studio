@@ -10,7 +10,9 @@ function toast(t){$("toast").textContent=t;$("toast").classList.add("show");setT
 function tab(n){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.id===n));document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.tab===n));$("pageTitle").textContent={studio:"Студия создания видео",projects:"Мои проекты",settings:"Настройки",director:"Режиссёр ИИ"}[n]}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{tab(b.dataset.tab);if(b.dataset.tab==="projects")renderProjects()});
 async function loadProjects(){projects=await api("/api/projects");if(!currentProject||!projects.some(p=>p.id===currentProject.id))currentProject=projects[0];await renderStudio()}
+let cachedTimelineShots=[];
 function renderTimeline(shots){
+  cachedTimelineShots=shots;
   const total=shots.reduce((sum,shot)=>sum+Math.max(1,Math.min(60,Number(shot.duration)||5)),0);
   $("timelineDuration").textContent=total+" сек";
   const video=$("videoTrack"), subtitles=$("subtitleTrack"), audio=$("audioTrack"), voice=$("voiceTrack");
@@ -183,7 +185,7 @@ $("stopVoice")?.addEventListener("click",()=>{
 });
 $("filmSoundtrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
 $("filmVoiceTrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
-["musicVolume","musicStart","voiceVolume","voiceStart"].forEach(id=>$(id)?.addEventListener("input",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));}));
+["musicVolume","musicStart","voiceVolume","voiceStart"].forEach(id=>$(id)?.addEventListener("input",()=>renderTimeline(cachedTimelineShots)));
 let exportController=null;
 $("cancelExport")?.addEventListener("click",()=>exportController?.abort());
 $("exportFilm")?.addEventListener("click", async () => {
