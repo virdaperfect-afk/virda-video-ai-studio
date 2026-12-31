@@ -18,8 +18,7 @@
     }
     if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineHeight);
   }
-  function drawFrame(ctx, scene, bitmap, index, total, progress) {
-    const w = WIDTH, h = HEIGHT;
+  function drawFrame(ctx, scene, bitmap, index, total, progress, w, h) {
     ctx.fillStyle = '#10121b'; ctx.fillRect(0, 0, w, h);
     if (bitmap) {
       const cover = Math.max(w / bitmap.width, h / bitmap.height), zoom = 1 + .075 * progress;
@@ -64,7 +63,7 @@
     ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(72, 30, w - 144, 3);
     ctx.fillStyle = '#b7a5ff'; ctx.fillRect(72, 30, (w - 144) * Math.max(0, Math.min(1, progress)), 3);
   }
-  async function render(shots, onProgress = () => {}, soundtrack = null, audioSettings = {}, signal = null) {
+  async function render(shots, onProgress = () => {}, soundtrack = null, audioSettings = {}, signal = null, aspectRatio = '16:9') {
     if (!Array.isArray(shots) || !shots.length) throw new Error('В проекте пока нет сцен.');
     if (!HTMLCanvasElement.prototype.captureStream || !window.MediaRecorder)
       throw new Error('Этот браузер не поддерживает автономный видеорендер. Открой Virda в Chrome на Android.');
@@ -73,8 +72,10 @@
     const durations = shots.map(s => Math.max(1, Math.min(60, Number(s.duration) || 5)));
     const totalSeconds = durations.reduce((a, b) => a + b, 0);
     if (totalSeconds > MAX_TOTAL_SECONDS) throw new Error('Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.');
+    const dimensions = aspectRatio === '9:16' ? [720,1280] : aspectRatio === '1:1' ? [900,900] : [1280,720];
+    const [width,height] = dimensions;
     const canvas = document.createElement('canvas');
-    canvas.width = WIDTH; canvas.height = HEIGHT;
+    canvas.width = width; canvas.height = height;
     const ctx = canvas.getContext('2d', {alpha: false});
     if (!ctx) throw new Error('Не удалось создать видеокадр на устройстве.');
     const stream = canvas.captureStream(FPS);
@@ -140,10 +141,10 @@
           if (signal?.aborted) throw new Error('Экспорт отменён.');
           if (failure) throw failure;
           const elapsed = Math.min(sceneMs, performance.now() - sceneStart);
-          drawFrame(ctx, shot, bitmap, i, shots.length, elapsed / sceneMs);
+          drawFrame(ctx, shot, bitmap, i, shots.length, elapsed / sceneMs, width, height);
           if (previousBitmap && elapsed < transitionMs) {
             ctx.save(); ctx.globalAlpha = 1 - elapsed / transitionMs;
-            drawFrame(ctx, shots[i - 1], previousBitmap, i - 1, shots.length, 1);
+            drawFrame(ctx, shots[i - 1], previousBitmap, i - 1, shots.length, 1, width, height);
             ctx.restore();
           }
           const overall = (durations.slice(0, i).reduce((a, b) => a + b, 0) + elapsed / 1000) / totalSeconds;
