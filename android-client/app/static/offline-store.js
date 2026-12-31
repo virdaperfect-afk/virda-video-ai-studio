@@ -1,7 +1,7 @@
 /* Offline-first persistence for Virda Video AI. No network required after app shell is cached. */
 const VirdaOffline = (() => {
   const DB_NAME = 'virda-video-local';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   let dbPromise;
   function open() {
     if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB недоступен'));
@@ -9,7 +9,7 @@ const VirdaOffline = (() => {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
-        for (const name of ['projects','shots','runs','jobs','settings','shot_images']) {
+        for (const name of ['projects','shots','runs','jobs','settings','shot_images','project_media']) {
           if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
         }
       };
@@ -102,21 +102,52 @@ const VirdaOffline = (() => {
     });
     return true;
   }
+  async function saveProjectAudio(projectId, kind, file) {
+    if (!['music', 'voice'].includes(kind)) throw new Error('Неизвестный тип аудиодорожки.');
+    if (!file || !(file instanceof Blob) || !file.type.startsWith('audio/')) throw new Error('Выбери корректный аудиофайл.');
+    if (file.size > 50 * 1024 * 1024) throw new Error('Одна аудиодорожка не может превышать 50 МБ.');
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['projects', 'project_media'], 'readwrite');
+      watchTransaction(tx, reject);
+      const request = tx.objectStore('projects').get(projectId);
+      request.onsuccess = () => {
+        if (!request.result) { tx.abort(); reject(new Error('Проект не найден')); return; }
+        tx.objectStore('project_media').put({
+          id: `${projectId}:${kind}`, project_id: projectId, kind,
+          name: (file.name || `${kind}-track`).slice(0, 160),
+          type: file.type, size: file.size, blob: file
+        });
+      };
+      request.onerror = () => reject(request.error);
+      tx.oncomplete = resolve;
+    });
+    return true;
+  }
+  async function getProjectAudio(projectId, kind) {
+    return get('project_media', `${projectId}:${kind}`);
+  }
+  async function removeProjectAudio(projectId, kind) {
+    if (!['music', 'voice'].includes(kind)) throw new Error('Неизвестный тип аудиодорожки.');
+    return del('project_media', `${projectId}:${kind}`);
+  }
   async function deleteProject(projectId) {
     const db = await open();
     await new Promise((resolve, reject) => {
-      const tx = db.transaction(['projects', 'shots', 'shot_images', 'runs', 'jobs'], 'readwrite');
+      const tx = db.transaction(['projects', 'shots', 'shot_images', 'runs', 'jobs', 'project_media'], 'readwrite');
       watchTransaction(tx, reject);
       const projects = tx.objectStore('projects');
       const shots = tx.objectStore('shots');
       const images = tx.objectStore('shot_images');
       const runs = tx.objectStore('runs');
       const jobs = tx.objectStore('jobs');
+      const media = tx.objectStore('project_media');
       const requests = {
         project: projects.get(projectId),
         shots: shots.getAll(),
         runs: runs.getAll(),
-        jobs: jobs.getAll()
+        jobs: jobs.getAll(),
+        media: media.getAll()
       };
       const results = {};
       let pending = Object.keys(requests).length;
@@ -128,6 +159,7 @@ const VirdaOffline = (() => {
         shotIds.forEach(id => images.delete(id));
         results.runs.filter(run => run.project_id === projectId).forEach(run => runs.delete(run.id));
         results.jobs.filter(job => shotIds.has(job.shot_id)).forEach(job => jobs.delete(job.id));
+        results.media.filter(item => item.project_id === projectId).forEach(item => media.delete(item.id));
         projects.delete(projectId);
       };
       Object.entries(requests).forEach(([key, request]) => {
@@ -200,5 +232,5 @@ const VirdaOffline = (() => {
   }
   async function getMode(){const value=await get('settings','local');return value?.mode==='local_server'?'local_server':'offline';}
   async function setMode(mode){if(!['offline','local_server'].includes(mode))throw new Error('Неизвестный режим работы');return put('settings',{id:'local',mode});}
-  return {route,seed,saveShotImage,getShotImage,removeShotImage,getMode,setMode};
+  return {route,seed,saveShotImage,getShotImage,removeShotImage,saveProjectAudio,getProjectAudio,removeProjectAudio,getMode,setMode};
 })();
