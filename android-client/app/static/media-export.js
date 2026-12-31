@@ -119,10 +119,18 @@
         const shot = shots[i]; let bitmap = null;
         if (shot.image_blob) { try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); } catch (_) {} }
         const sceneMs = durations[i] * 1000, sceneStart = performance.now();
+        const transitionMs = i > 0 && shot.transition === 'fade' ? Math.min(1200, sceneMs * .3) : 0;
+        let previousBitmap = null;
+        if (transitionMs > 0 && shots[i - 1].image_blob) { try { previousBitmap = await createImageBitmap(shots[i - 1].image_blob); bitmaps.push(previousBitmap); } catch (_) {} }
         while (performance.now() - sceneStart < sceneMs) {
           if (failure) throw failure;
           const elapsed = Math.min(sceneMs, performance.now() - sceneStart);
           drawFrame(ctx, shot, bitmap, i, shots.length, elapsed / sceneMs);
+          if (previousBitmap && elapsed < transitionMs) {
+            ctx.save(); ctx.globalAlpha = 1 - elapsed / transitionMs;
+            drawFrame(ctx, shots[i - 1], previousBitmap, i - 1, shots.length, 1);
+            ctx.restore();
+          }
           const overall = (durations.slice(0, i).reduce((a, b) => a + b, 0) + elapsed / 1000) / totalSeconds;
           if (overall - lastProgress >= .01) {
             lastProgress = overall;
