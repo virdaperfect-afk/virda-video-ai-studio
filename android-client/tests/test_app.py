@@ -610,3 +610,12 @@ def test_export_checks_cancellation_immediately_after_loading_each_scene_image()
     abort_check = app_js.index('if (exportController.signal.aborted) throw new Error("Экспорт отменён.");', read_image)
     image_size_check = app_js.index("if (imageBlob) {", abort_check)
     assert read_image < abort_check < image_size_check
+
+
+def test_export_checks_cancellation_after_loading_project_shots():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    load_shots = app_js.index("const shots = await api(")
+    abort_check = app_js.index('if (exportController.signal.aborted) throw new Error("Экспорт отменён.");', load_shots)
+    validate_shots = app_js.index("if (!shots.length)", load_shots)
+    assert load_shots < abort_check < validate_shots
