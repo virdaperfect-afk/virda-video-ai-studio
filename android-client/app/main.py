@@ -454,6 +454,17 @@ def create_project(payload: ProjectIn):
     pid=str(uuid.uuid4())
     with db() as con: con.execute("INSERT INTO projects VALUES(?,?,?,?)",(pid,payload.title,payload.description,time.time()))
     return {"id":pid,**payload.dict()}
+@app.delete("/api/projects/{project_id}")
+def delete_project(project_id: str):
+    with db() as con:
+        if not con.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone():
+            raise HTTPException(404, "Проект не найден")
+        shot_ids = [row["id"] for row in con.execute("SELECT id FROM shots WHERE project_id=?", (project_id,))]
+        if shot_ids:
+            con.executemany("DELETE FROM jobs WHERE shot_id=?", [(shot_id,) for shot_id in shot_ids])
+        con.execute("DELETE FROM projects WHERE id=?", (project_id,))
+    return {"deleted": True}
+
 @app.get("/api/projects/{project_id}/shots")
 def list_shots(project_id:str):
     with db() as con:
