@@ -285,3 +285,11 @@ def test_microphone_voiceover_recording_is_wired_to_voice_track():
     assert 'navigator.mediaDevices.getUserMedia' in app_js
     assert 'new MediaRecorder' in app_js
     assert 'filmVoiceTrack").files=transfer.files' in app_js
+
+
+def test_empty_microphone_recording_does_not_replace_voice_track():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "if(!blob.size)" in app_js
+    assert "Пустая запись не добавлена" in app_js
+    assert "voiceRecorder=null;voiceChunks=[]" in app_js
