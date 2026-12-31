@@ -581,3 +581,13 @@ def test_audio_timeline_controls_update_without_reloading_project_scenes():
     listener = app_js[app_js.index('["musicVolume","musicStart","voiceVolume","voiceStart"]'):app_js.index("let exportController")]
     assert "renderTimeline(cachedTimelineShots)" in listener
     assert "await api(" not in listener
+
+
+def test_export_rejects_audio_tracks_starting_at_or_after_film_end():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    validation = exporter.index("for (const item of activeAudioFiles)")
+    check = exporter.index("if (startOffset >= totalSeconds)", validation)
+    allocation = exporter.index("const canvas = document.createElement('canvas')", check)
+    assert validation < check < allocation
+    assert "должно быть раньше окончания фильма" in exporter
