@@ -570,19 +570,33 @@ async def production_output(run_id: str, task_id: str, output_index: int):
     if not base:
         raise HTTPException(503, "ComfyUI не настроен")
     headers = {"X-API-Key": key} if key else {}
+    max_bytes = 200 * 1024 * 1024
+    body = bytearray()
+    media_type = "application/octet-stream"
     try:
         async with httpx.AsyncClient(timeout=90, follow_redirects=False) as client:
-            upstream = await client.get(f"{base}/view", params={"filename": filename, "subfolder": subfolder, "type": file_type}, headers=headers)
-            upstream.raise_for_status()
+            async with client.stream(
+                "GET", f"{base}/view",
+                params={"filename": filename, "subfolder": subfolder, "type": file_type},
+                headers=headers,
+            ) as upstream:
+                upstream.raise_for_status()
+                media_type = upstream.headers.get("content-type", "application/octet-stream").split(";")[0]
+                content_length = upstream.headers.get("content-length")
+                if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+                    raise HTTPException(413, "Файл результата превышает лимит 200 МБ")
+                async for chunk in upstream.aiter_bytes():
+                    if len(body) + len(chunk) > max_bytes:
+                        raise HTTPException(413, "Файл результата превышает лимит 200 МБ")
+                    body.extend(chunk)
+    except HTTPException:
+        raise
     except httpx.HTTPStatusError as exc:
         raise HTTPException(502, f"ComfyUI не смог отдать файл: HTTP {exc.response.status_code}")
     except httpx.HTTPError:
         raise HTTPException(502, "Не удалось получить результат из ComfyUI")
-    if len(upstream.content) > 200 * 1024 * 1024:
-        raise HTTPException(413, "Файл результата превышает лимит 200 МБ")
-    media_type = upstream.headers.get("content-type", "application/octet-stream").split(";")[0]
     safe_name = filename.replace("\\", "_").replace('"', "_")
-    return Response(content=upstream.content, media_type=media_type, headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"})
+    return Response(content=bytes(body), media_type=media_type, headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"})
 
 @app.get("/api/brain/config")
 def get_brain_config():
