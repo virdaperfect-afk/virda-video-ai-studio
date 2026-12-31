@@ -631,3 +631,13 @@ def test_export_passes_abort_signal_to_project_scene_request():
     api_end = app_js.index("\nfunction toast", api_start)
     api_helper = app_js[api_start:api_end]
     assert 'if(opts.signal?.aborted) throw new Error("Экспорт отменён.");' in api_helper
+
+
+def test_offline_export_request_checks_abort_after_local_scene_read():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    api_start = app_js.index("async function api(")
+    api_end = app_js.index("\nfunction toast", api_start)
+    api_helper = app_js[api_start:api_end]
+    assert "const result=await VirdaOffline.route(url,opts)" in api_helper
+    assert 'if(opts.signal?.aborted) throw new Error("Экспорт отменён."); return result;' in api_helper
