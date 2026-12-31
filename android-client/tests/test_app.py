@@ -561,3 +561,12 @@ def test_export_checks_cancellation_after_recorder_starts_before_audio_playback(
     abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", started)
     audio_start = exporter.index("audioSources.forEach(({source,startOffset})=>source.start", abort_check)
     assert start < started < abort_check < audio_start
+
+
+def test_export_checks_cancellation_before_starting_each_audio_track():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    audio_loop = exporter.index("for (const {source,startOffset} of audioSources)")
+    abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", audio_loop)
+    source_start = exporter.index("source.start(audioContext.currentTime+startOffset)", audio_loop)
+    assert audio_loop < abort_check < source_start
