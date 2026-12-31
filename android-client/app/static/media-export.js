@@ -64,7 +64,7 @@
     ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(72, 30, w - 144, 3);
     ctx.fillStyle = '#b7a5ff'; ctx.fillRect(72, 30, (w - 144) * Math.max(0, Math.min(1, progress)), 3);
   }
-  async function render(shots, onProgress = () => {}, soundtrack = null, audioSettings = {}) {
+  async function render(shots, onProgress = () => {}, soundtrack = null, audioSettings = {}, signal = null) {
     if (!Array.isArray(shots) || !shots.length) throw new Error('В проекте пока нет сцен.');
     if (!HTMLCanvasElement.prototype.captureStream || !window.MediaRecorder)
       throw new Error('Этот браузер не поддерживает автономный видеорендер. Открой Virda в Chrome на Android.');
@@ -129,6 +129,7 @@
       recorder.start(1000);
       audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset));
       for (let i = 0; i < shots.length; i++) {
+        if (signal?.aborted) throw new Error('Экспорт отменён.');
         const shot = shots[i]; let bitmap = null;
         if (shot.image_blob) { try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); } catch (_) {} }
         const sceneMs = durations[i] * 1000, sceneStart = performance.now();
@@ -136,6 +137,7 @@
         let previousBitmap = null;
         if (transitionMs > 0 && shots[i - 1].image_blob) { try { previousBitmap = await createImageBitmap(shots[i - 1].image_blob); bitmaps.push(previousBitmap); } catch (_) {} }
         while (performance.now() - sceneStart < sceneMs) {
+          if (signal?.aborted) throw new Error('Экспорт отменён.');
           if (failure) throw failure;
           const elapsed = Math.min(sceneMs, performance.now() - sceneStart);
           drawFrame(ctx, shot, bitmap, i, shots.length, elapsed / sceneMs);
