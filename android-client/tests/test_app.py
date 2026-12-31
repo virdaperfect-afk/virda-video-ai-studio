@@ -511,3 +511,13 @@ def test_export_builds_final_blob_before_releasing_chunk_array():
     blob_return = renderer.index("return outputBlob;", blob_create)
     chunk_release = renderer.index("chunks.length = 0;", blob_return)
     assert blob_create < blob_return < chunk_release
+
+
+def test_export_checks_audio_payload_limits_before_loading_scene_images():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    audio_check = app_js.index("const maxAudioTrackBytes = 50 * 1024 * 1024")
+    image_load = app_js.index("await VirdaOffline.getShotImage(shot.id)")
+    assert audio_check < image_load
+    assert "const maxTotalAudioBytes = 80 * 1024 * 1024" in app_js
+    assert "file.size > maxAudioTrackBytes" in app_js
