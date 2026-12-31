@@ -1,0 +1,48 @@
+{
+  "profile_id": "poco_m6_pro_4g_12_512",
+  "device_name": "POCO M6 Pro (global 4G variant)",
+  "status": "confirmed_from_user_screenshot",
+  "soc": "MediaTek Helio G99-Ultra",
+  "gpu": "ARM Mali-G57 MC2",
+  "ram_gb_assumed": 12,
+  "storage_gb_reported": 512,
+  "offline_first": true,
+  "compute_policy": {
+    "default_mode": "balanced",
+    "prefer_cpu_quantized_llm": true,
+    "allow_gpu_inference_only_after_runtime_capability_check": true,
+    "disable_cloud_fallback": true,
+    "single_heavy_task_at_a_time": true,
+    "pause_heavy_tasks_on_thermal_warning": true,
+    "reserve_storage_gb_minimum": 20,
+    "ram_safety_margin_gb": 3,
+    "max_concurrent_heavy_tasks": 1
+  },
+  "capabilities": {
+    "offline_projects_and_sqlite": "supported",
+    "offline_story_and_planning_llm": "small_quantized_model_only; benchmark required",
+    "offline_tts": "small_local_voice_model; benchmark required",
+    "offline_image_generation": "experimental; low resolution and slow; benchmark required",
+    "offline_neural_video_generation": "not_supported_as_a_practical_target",
+    "offline_video_editing_and_export": "supported_with_resolution_and_codec_limits"
+  },
+  "model_policy": {
+    "llm": "start with 1B to 1.5B instruct model in 4-bit quantization; measure peak RAM and thermal behavior before testing larger models",
+    "image": "do_not_bundle_or_autodownload; optional experimental backend after device benchmark",
+    "video": "offline editing and template-based motion; neural diffusion video generation is not a practical supported target on Helio G99-Ultra",
+    "tts": "small offline TTS model selected after Android ABI and latency test"
+  },
+  "notes": [
+    "Physical RAM is 12 GB; the additional 4 GB is storage-based memory extension and is not equivalent to physical RAM.",
+    "The device model code 2312FPCA6G and Helio G99-Ultra identify the reported 4G hardware configuration.",
+    "Storage capacity is not RAM capacity.",
+    "Do not claim practical cinema-grade diffusion video generation on this phone."
+  ],
+  "ram_gb_physical": 12,
+  "ram_extension_gb_storage_based": 4,
+  "storage_gb_total": 512,
+  "storage_gb_free_at_confirmation": 356,
+  "android_version": 14,
+  "os_build": "1.0.10.0.UNFMIXM",
+  "device_model_code": "2312FPCA6G"
+}

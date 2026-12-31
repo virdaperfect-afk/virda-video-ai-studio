@@ -1,0 +1,35 @@
+name: Virda Android Offline Client CI
+on:
+  push:
+    branches: [integrate/android-offline-studio]
+    paths: ['android-client/**', '.github/workflows/android-client.yml']
+  pull_request:
+    branches: [main]
+    paths: ['android-client/**', '.github/workflows/android-client.yml']
+
+# Keep only the newest validation for this branch/PR; superseded queued runs add no value.
+concurrency:
+  group: virda-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check app/static/app.js
+      - run: node --check app/static/offline-store.js
+      - run: node --check app/static/media-export.js
+      - run: node --check app/static/sw.js
+      - run: python -m compileall -q app tests
+      - run: python -m pytest -q -c /dev/null tests
