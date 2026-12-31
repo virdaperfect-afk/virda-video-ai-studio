@@ -494,3 +494,11 @@ def test_export_releases_recorded_chunk_references_in_finally():
     assert "chunks.length = 0;" in cleanup
     assert cleanup.index("chunks.length = 0;") < cleanup.index("bitmaps.forEach")
     assert "stream.getTracks().forEach(track => track.stop())" in cleanup
+
+
+def test_export_ignores_recorder_chunks_after_failure():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    handler = renderer[renderer.index("recorder.ondataavailable = event => {"):renderer.index("recorder.onerror = event => {")]
+    assert "if (failure || !event.data || !event.data.size) return;" in handler
+    assert handler.index("if (failure ||") < handler.index("recordedBytes += event.data.size")
