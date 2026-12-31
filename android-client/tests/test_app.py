@@ -965,3 +965,29 @@ def test_production_output_proxy_rejects_large_content_length_before_reading(mon
         response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
         assert response.status_code == 413
         assert not getattr(fake.stream_response, "iteration_started", False)
+
+def test_production_output_rejects_unhashable_file_type(monkeypatch):
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        with main.db() as con:
+            con.execute(
+                "UPDATE production_tasks SET outputs=? WHERE id=?",
+                ('[{"filename":"scene.mp4","subfolder":"","type":[]}]', task_id)
+            )
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 502
+        assert "недопустимый путь" in response.json()["detail"]
+
+
+def test_production_output_rejects_control_characters_in_subfolder():
+    with TestClient(main.app) as client:
+        run_id, task_id = _production_output_fixture(client)
+        with main.db() as con:
+            con.execute(
+                "UPDATE production_tasks SET outputs=? WHERE id=?",
+                ('[{"filename":"scene.mp4","subfolder":"safe\\\\r\\\\nX-Test: injected","type":"output"}]', task_id)
+            )
+        response = client.get(f"/api/production/{run_id}/outputs/{task_id}/0")
+        assert response.status_code == 502
+        assert "недопустимый путь" in response.json()["detail"]
+
