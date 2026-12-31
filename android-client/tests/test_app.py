@@ -840,3 +840,15 @@ def test_production_results_gallery_renders_generated_media_links():
     assert 'document.createElement("img")' in app_js
     assert 'outputs/${encodeURIComponent(task.id)}/${index}' in app_js
     assert "renderProductionOutputs(run)" in app_js
+
+def test_production_output_proxy_enforces_limit_during_streaming():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "app" / "main.py").read_text(encoding="utf-8")
+    start = source.index('async def production_output(')
+    end = source.index('\n@app.get("/api/brain/config")', start)
+    route = source[start:end]
+    assert 'client.stream(' in route
+    assert 'async for chunk in upstream.aiter_bytes()' in route
+    assert 'len(body) + len(chunk) > max_bytes' in route
+    assert route.index('len(body) + len(chunk) > max_bytes') < route.index('body.extend(chunk)')
+    assert 'await client.get(f"{base}/view"' not in route
