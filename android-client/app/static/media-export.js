@@ -64,6 +64,7 @@
     ctx.fillStyle = '#b7a5ff'; ctx.fillRect(72, 30, (w - 144) * Math.max(0, Math.min(1, progress)), 3);
   }
   async function render(shots, onProgress = () => {}, soundtrack = null, audioSettings = {}, signal = null, aspectRatio = '16:9') {
+    if (signal?.aborted) throw new Error('Экспорт отменён.');
     if (!Array.isArray(shots) || !shots.length) throw new Error('В проекте пока нет сцен.');
     if (!HTMLCanvasElement.prototype.captureStream || !window.MediaRecorder)
       throw new Error('Этот браузер не поддерживает автономный видеорендер. Открой Virda в Chrome на Android.');
