@@ -3,6 +3,7 @@
   const WIDTH = 1280, HEIGHT = 720, FPS = 24;
   const MAX_TOTAL_SECONDS = 180, BITRATE = 2500000;
   const MAX_IMAGE_PIXELS = 16 * 1024 * 1024;
+  const MAX_OUTPUT_BYTES = 250 * 1024 * 1024;
   function supportedMimeType() {
     if (!window.MediaRecorder) return null;
     const candidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
@@ -135,9 +136,19 @@
       throw new Error('Не удалось запустить видеокодер: ' + (error.message || error));
     }
     const chunks = [], bitmaps = [];
+    let recordedBytes = 0;
     let failure = null, stopResolve, stopReject;
     const stopped = new Promise((resolve, reject) => { stopResolve = resolve; stopReject = reject; });
-    recorder.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
+    recorder.ondataavailable = event => {
+      if (!event.data || !event.data.size) return;
+      recordedBytes += event.data.size;
+      if (recordedBytes > MAX_OUTPUT_BYTES) {
+        failure = new Error('Готовый файл превысил 250 МБ. Экспорт остановлен, чтобы освободить память. Уменьши длительность или разрешение.');
+        if (recorder.state !== 'inactive') recorder.stop();
+        return;
+      }
+      chunks.push(event.data);
+    };
     recorder.onerror = event => { failure = event.error || new Error('Ошибка видеокодера'); stopReject(failure); };
     recorder.onstop = () => stopResolve();
     const start = performance.now(); let lastProgress = 0;
@@ -194,14 +205,11 @@
         if (bitmap?.close) bitmap.close();
         if (previousBitmap?.close) previousBitmap.close();
       }
-      recorder.stop(); await stopped;
+      if (recorder.state !== 'inactive') recorder.stop();
+      await stopped;
       if (failure) throw failure;
       const blob = new Blob(chunks, {type: mimeType});
       if (!blob.size) throw new Error('Видеокодер не вернул файл.');
-      const maxOutputBytes = 250 * 1024 * 1024;
-      if (blob.size > maxOutputBytes) {
-        throw new Error('Готовый файл превышает 250 МБ. Уменьши длительность или разрешение и повтори экспорт.');
-      }
       onProgress(100, Math.round((performance.now() - start) / 1000));
       return blob;
     } catch (error) {
