@@ -144,7 +144,8 @@ async def director_tick():
     with db() as con:
         task = con.execute("""SELECT t.*,s.prompt,s.workflow,s.prompt_node_id,s.prompt_input_key
             FROM production_tasks t JOIN shots s ON s.id=t.shot_id
-            WHERE t.status IN ('queued','running') ORDER BY t.created_at LIMIT 1""").fetchone()
+            WHERE t.status IN ('queued','running')
+            ORDER BY s.position, t.created_at, t.id LIMIT 1""").fetchone()
     if not task:
         return
     now = time.time()
@@ -517,7 +518,7 @@ def start_production(project_id:str):
     with db() as con:
         if not con.execute("SELECT 1 FROM projects WHERE id=?",(project_id,)).fetchone():
             raise HTTPException(404,"Проект не найден")
-        shots=con.execute("SELECT id,workflow FROM shots WHERE project_id=? ORDER BY created_at",(project_id,)).fetchall()
+        shots=con.execute("SELECT id,workflow FROM shots WHERE project_id=? ORDER BY position,created_at,id",(project_id,)).fetchall()
         if not shots: raise HTTPException(400,"В проекте пока нет сцен")
         if any(not s["workflow"] for s in shots):
             raise HTTPException(400,"Добавь ComfyUI API workflow во все сцены перед автономным запуском")
@@ -540,7 +541,7 @@ def production_status(run_id:str):
         run=con.execute("SELECT * FROM production_runs WHERE id=?",(run_id,)).fetchone()
         if not run: raise HTTPException(404,"Производственный запуск не найден")
         tasks=[dict(r) for r in con.execute("""SELECT t.id,t.shot_id,t.status,t.attempts,t.max_attempts,t.outputs,t.error,s.title
-            FROM production_tasks t JOIN shots s ON s.id=t.shot_id WHERE t.run_id=? ORDER BY t.created_at""",(run_id,))]
+            FROM production_tasks t JOIN shots s ON s.id=t.shot_id WHERE t.run_id=? ORDER BY s.position,t.created_at,t.id""",(run_id,))]
     return {**dict(run),"tasks":tasks,"progress":round(100*sum(t["status"]=="completed" for t in tasks)/len(tasks)) if tasks else 0}
 
 @app.get("/api/production/{run_id}/outputs/{task_id}/{output_index}")
