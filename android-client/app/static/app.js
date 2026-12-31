@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 let offlineMode=true; // Safe default; user may opt into the same-device FastAPI/ComfyUI runtime.
 async function api(url,opts={}){
   if(offlineMode) return VirdaOffline.route(url,opts);
-  let r; try { r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts}); } catch(e) { offlineMode=true; await VirdaOffline.setMode("offline"); if($("workMode")) $("workMode").value="offline"; if($("modeDescription")) $("modeDescription").textContent="Локальный сервер недоступен. Переключено на безопасное хранение в браузере."; await VirdaOffline.seed(); toast("Локальный сервер недоступен: включён офлайн-режим"); return VirdaOffline.route(url,opts); }
+  let r; try { r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts}); } catch(e) { if(opts.signal?.aborted) throw new Error("Экспорт отменён."); offlineMode=true; await VirdaOffline.setMode("offline"); if($("workMode")) $("workMode").value="offline"; if($("modeDescription")) $("modeDescription").textContent="Локальный сервер недоступен. Переключено на безопасное хранение в браузере."; await VirdaOffline.seed(); toast("Локальный сервер недоступен: включён офлайн-режим"); return VirdaOffline.route(url,opts); }
   const d=await r.json();if(!r.ok)throw new Error(d.detail||"Ошибка запроса");return d;
 }
 function toast(t){$("toast").textContent=t;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2800)}
@@ -195,7 +195,7 @@ $("exportFilm")?.addEventListener("click", async () => {
   button.disabled = true; cancel.disabled = false;
   status.textContent = "Подготовка кадров… Не закрывай Virda во время экспорта.";
   try {
-    const shots = await api(`/api/projects/${currentProject.id}/shots`);
+    const shots = await api(`/api/projects/${currentProject.id}/shots`, {signal:exportController.signal});
     if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
     if (!shots.length) throw new Error("В проекте пока нет сцен.");
     const totalSeconds = shots.reduce((sum, shot) => sum + Math.max(1, Math.min(60, Number(shot.duration) || 5)), 0);
