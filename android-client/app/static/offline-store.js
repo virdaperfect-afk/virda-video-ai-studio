@@ -102,6 +102,30 @@ const VirdaOffline = (() => {
     });
     return true;
   }
+  async function reorderShots(projectId, shotIds) {
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('shots', 'readwrite');
+      watchTransaction(tx, reject);
+      const store = tx.objectStore('shots');
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const shots = request.result.filter(shot => shot.project_id === projectId);
+        if (!Array.isArray(shotIds) || shotIds.length !== shots.length ||
+            new Set(shotIds).size !== shots.length ||
+            shotIds.some(id => !shots.some(shot => shot.id === id))) {
+          tx.abort();
+          reject(new Error('Список должен содержать все сцены проекта ровно по одному разу'));
+          return;
+        }
+        const byId = new Map(shots.map(shot => [shot.id, shot]));
+        shotIds.forEach((id, position) => store.put({...byId.get(id), position}));
+      };
+      request.onerror = () => reject(request.error);
+      tx.oncomplete = resolve;
+    });
+    return {saved: true, shot_ids: shotIds};
+  }
   async function deleteShot(shotId) {
     const db = await open();
     await new Promise((resolve, reject) => {
@@ -122,7 +146,7 @@ const VirdaOffline = (() => {
     if(url==='/api/projects' && method==='GET') return (await all('projects')).sort((a,b)=>b.created_at-a.created_at);
     if(url==='/api/projects' && method==='POST'){const p={id:id(),title:body.title,description:body.description||'',created_at:Date.now()/1000};return put('projects',p);}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/shots$/))){const pid=m[1];if(method==='GET')return (await all('shots')).filter(s=>s.project_id===pid).sort((a,b)=>(a.position??0)-(b.position??0)||a.created_at-b.created_at);if(method==='POST'){const existing=(await all('shots')).filter(s=>s.project_id===pid);const s={...body,transition:body.transition||'cut',id:id(),project_id:pid,position:existing.reduce((n,x)=>Math.max(n,x.position??-1),-1)+1,created_at:Date.now()/1000};return put('shots',s);}}
-    if((m=url.match(/^\/api\/projects\/([^/]+)\/shots\/order$/)) && method==='PUT'){const pid=m[1],shots=(await all('shots')).filter(s=>s.project_id===pid);if(!Array.isArray(body.shot_ids)||body.shot_ids.length!==shots.length||new Set(body.shot_ids).size!==shots.length||body.shot_ids.some(sid=>!shots.some(s=>s.id===sid)))throw new Error('Список должен содержать все сцены проекта ровно по одному разу');for(let i=0;i<body.shot_ids.length;i++){const shot=shots.find(s=>s.id===body.shot_ids[i]);await put('shots',{...shot,position:i});}return {saved:true,shot_ids:body.shot_ids};}
+    if((m=url.match(/^\/api\/projects\/([^/]+)\/shots\/order$/)) && method==='PUT')return reorderShots(m[1],body.shot_ids);
     if((m=url.match(/^\/api\/shots\/([^/]+)$/))){const sid=m[1];if(method==='GET')return get('shots',sid);if(method==='PUT'){const old=await get('shots',sid);if(!old)throw new Error('Сцена не найдена');return put('shots',{...old,...body,id:sid});}if(method==='DELETE'){await deleteShot(sid);return {deleted:true};}}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/production\/start$/)) && method==='POST'){
       const pid=m[1],shots=(await all('shots')).filter(s=>s.project_id===pid);if(!shots.length)throw new Error('В проекте пока нет сцен');
