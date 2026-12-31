@@ -2,7 +2,7 @@ let projects=[],currentProject=null;
 const $=id=>document.getElementById(id);
 let offlineMode=true; // Safe default; user may opt into the same-device FastAPI/ComfyUI runtime.
 async function api(url,opts={}){
-  if(offlineMode) return VirdaOffline.route(url,opts);
+  if(offlineMode) { const result=await VirdaOffline.route(url,opts); if(opts.signal?.aborted) throw new Error("Экспорт отменён."); return result; }
   let r; try { r=await fetch(url,{headers:{"Content-Type":"application/json"},...opts}); } catch(e) { if(opts.signal?.aborted) throw new Error("Экспорт отменён."); offlineMode=true; await VirdaOffline.setMode("offline"); if($("workMode")) $("workMode").value="offline"; if($("modeDescription")) $("modeDescription").textContent="Локальный сервер недоступен. Переключено на безопасное хранение в браузере."; await VirdaOffline.seed(); toast("Локальный сервер недоступен: включён офлайн-режим"); return VirdaOffline.route(url,opts); }
   const d=await r.json();if(!r.ok)throw new Error(d.detail||"Ошибка запроса");return d;
 }
