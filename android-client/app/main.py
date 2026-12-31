@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from app.bridge import router as bridge_router, init_bridge_db
@@ -541,6 +541,48 @@ def production_status(run_id:str):
         tasks=[dict(r) for r in con.execute("""SELECT t.id,t.shot_id,t.status,t.attempts,t.max_attempts,t.outputs,t.error,s.title
             FROM production_tasks t JOIN shots s ON s.id=t.shot_id WHERE t.run_id=? ORDER BY t.created_at""",(run_id,))]
     return {**dict(run),"tasks":tasks,"progress":round(100*sum(t["status"]=="completed" for t in tasks)/len(tasks)) if tasks else 0}
+
+@app.get("/api/production/{run_id}/outputs/{task_id}/{output_index}")
+async def production_output(run_id: str, task_id: str, output_index: int):
+    with db() as con:
+        task = con.execute("SELECT t.outputs FROM production_tasks t WHERE t.id=? AND t.run_id=?", (task_id, run_id)).fetchone()
+    if not task:
+        raise HTTPException(404, "Результат производства не найден")
+    try:
+        outputs = json.loads(task["outputs"] or "[]")
+    except (TypeError, json.JSONDecodeError):
+        raise HTTPException(502, "Некорректный список выходных файлов ComfyUI")
+    if not isinstance(outputs, list) or output_index < 0 or output_index >= len(outputs):
+        raise HTTPException(404, "Выходной файл не найден")
+    item = outputs[output_index]
+    if not isinstance(item, dict):
+        raise HTTPException(502, "Некорректные метаданные выходного файла")
+    filename = item.get("filename")
+    subfolder = item.get("subfolder", "")
+    file_type = item.get("type", "output")
+    if (not isinstance(filename, str) or not filename or filename in {".", ".."}
+            or "/" in filename or "\\" in filename or "\x00" in filename):
+        raise HTTPException(502, "ComfyUI вернул небезопасное имя файла")
+    if (not isinstance(subfolder, str) or any(part in {".", ".."} for part in subfolder.replace("\\\\", "/").split("/"))
+            or "\x00" in subfolder or file_type not in {"output", "temp", "input"}):
+        raise HTTPException(502, "ComfyUI вернул недопустимый путь результата")
+    base, key = load_settings()
+    if not base:
+        raise HTTPException(503, "ComfyUI не настроен")
+    headers = {"X-API-Key": key} if key else {}
+    try:
+        async with httpx.AsyncClient(timeout=90, follow_redirects=False) as client:
+            upstream = await client.get(f"{base}/view", params={"filename": filename, "subfolder": subfolder, "type": file_type}, headers=headers)
+            upstream.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(502, f"ComfyUI не смог отдать файл: HTTP {exc.response.status_code}")
+    except httpx.HTTPError:
+        raise HTTPException(502, "Не удалось получить результат из ComfyUI")
+    if len(upstream.content) > 200 * 1024 * 1024:
+        raise HTTPException(413, "Файл результата превышает лимит 200 МБ")
+    media_type = upstream.headers.get("content-type", "application/octet-stream").split(";")[0]
+    safe_name = filename.replace("\\", "_").replace('"', "_")
+    return Response(content=upstream.content, media_type=media_type, headers={"Content-Disposition": f'inline; filename="{safe_name}"', "Cache-Control": "no-store"})
 
 @app.get("/api/brain/config")
 def get_brain_config():
