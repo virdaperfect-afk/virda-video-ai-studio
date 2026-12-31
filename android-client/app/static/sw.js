@@ -1,4 +1,4 @@
-const CACHE = "virda-video-offline-v5";
+const CACHE = "virda-video-offline-v6";
 const SHELL = ["/", "/static/style.css", "/static/app.js", "/static/offline-store.js",
                "/static/media-export.js", "/static/icon.svg", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
