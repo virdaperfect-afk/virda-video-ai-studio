@@ -664,3 +664,16 @@ def test_offline_indexeddb_operations_reject_when_transactions_abort():
         if end < 0:
             end = store.find("\n  async function saveShotImage", start)
         assert "watchTransaction(tx,reject)" in store[start:end]
+
+
+def test_offline_scene_image_and_metadata_are_saved_in_one_transaction():
+    root = Path(__file__).resolve().parents[1]
+    store = (root / "app" / "static" / "offline-store.js").read_text(encoding="utf-8")
+    save_start = store.index("async function saveShotImage")
+    save_end = store.index("async function getShotImage", save_start)
+    save = store[save_start:save_end]
+    assert "db.transaction(['shot_images', 'shots'], 'readwrite')" in save
+    assert "tx.objectStore('shot_images').put(" in save
+    assert "tx.objectStore('shots').put(" in save
+    assert save.index("tx.objectStore('shot_images').put(") < save.index("tx.oncomplete = resolve;")
+    assert save.index("tx.objectStore('shots').put(") < save.index("tx.oncomplete = resolve;")
