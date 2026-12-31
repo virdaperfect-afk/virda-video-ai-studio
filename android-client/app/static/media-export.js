@@ -64,7 +64,7 @@
     ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(72, 30, w - 144, 3);
     ctx.fillStyle = '#b7a5ff'; ctx.fillRect(72, 30, (w - 144) * Math.max(0, Math.min(1, progress)), 3);
   }
-  async function render(shots, onProgress = () => {}, soundtrack = null) {
+  async function render(shots, onProgress = () => {}, soundtrack = null, audioSettings = {}) {
     if (!Array.isArray(shots) || !shots.length) throw new Error('В проекте пока нет сцен.');
     if (!HTMLCanvasElement.prototype.captureStream || !window.MediaRecorder)
       throw new Error('Этот браузер не поддерживает автономный видеорендер. Открой Virda в Chrome на Android.');
@@ -78,7 +78,7 @@
     const ctx = canvas.getContext('2d', {alpha: false});
     if (!ctx) throw new Error('Не удалось создать видеокадр на устройстве.');
     const stream = canvas.captureStream(FPS);
-    let audioContext = null, audioSource = null;
+    let audioContext = null, audioSource = null, audioGain = null;
     if (soundtrack) {
       try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -89,7 +89,10 @@
         audioSource = audioContext.createBufferSource();
         audioSource.buffer = audioBuffer;
         audioSource.loop = true;
-        audioSource.connect(destination);
+        audioGain = audioContext.createGain();
+        audioGain.gain.value = Math.max(0, Math.min(1, Number(audioSettings.volume ?? 70) / 100));
+        audioSource.connect(audioGain);
+        audioGain.connect(destination);
         stream.addTrack(destination.stream.getAudioTracks()[0]);
         await audioContext.resume();
       } catch (error) {
@@ -114,7 +117,10 @@
     const start = performance.now(); let lastProgress = 0;
     try {
       recorder.start(1000);
-      if (audioSource) audioSource.start(0);
+      if (audioSource) {
+        const startOffset = Math.max(0, Math.min(totalSeconds, Number(audioSettings.startOffset) || 0));
+        audioSource.start(audioContext.currentTime + startOffset);
+      }
       for (let i = 0; i < shots.length; i++) {
         const shot = shots[i]; let bitmap = null;
         if (shot.image_blob) { try { bitmap = await createImageBitmap(shot.image_blob); bitmaps.push(bitmap); } catch (_) {} }
