@@ -197,6 +197,15 @@ $("exportFilm")?.addEventListener("click", async () => {
     if (!shots.length) throw new Error("В проекте пока нет сцен.");
     const totalSeconds = shots.reduce((sum, shot) => sum + Math.max(1, Math.min(60, Number(shot.duration) || 5)), 0);
     if (totalSeconds > 180) throw new Error("Один экспорт ограничен 3 минутами. Раздели фильм на несколько частей.");
+    const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
+    const voiceTrack = $("filmVoiceTrack")?.files?.[0] || null;
+    const audioFiles = [soundtrack, voiceTrack].filter(Boolean);
+    const maxAudioTrackBytes = 50 * 1024 * 1024;
+    const maxTotalAudioBytes = 80 * 1024 * 1024;
+    if (audioFiles.some(file => file.size > maxAudioTrackBytes))
+      throw new Error("Одна аудиодорожка превышает 50 МБ. Уменьши размер файла.");
+    if (audioFiles.reduce((sum, file) => sum + file.size, 0) > maxTotalAudioBytes)
+      throw new Error("Общий размер аудиодорожек превышает 80 МБ. Уменьши размер файлов.");
     const exportShots = [];
     let totalImageBytes = 0;
     let preparedImageCount = 0;
@@ -217,9 +226,7 @@ $("exportFilm")?.addEventListener("click", async () => {
     }
     if (exportController.signal.aborted) throw new Error("Экспорт отменён.");
     if (!preparedImageCount) throw new Error("В проекте нет изображений сцен. Добавь хотя бы один ключевой кадр перед экспортом.");
-    const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
     const audioSettings = {music:{volume:Number($("musicVolume")?.value ?? 70),startOffset:Number($("musicStart")?.value ?? 0)},voice:{volume:Number($("voiceVolume")?.value ?? 100),startOffset:Number($("voiceStart")?.value ?? 0)}};
-    const voiceTrack = $("filmVoiceTrack")?.files?.[0] || null;
     const exportRatio = $("exportRatio")?.value || "16:9";
     const dimensions = exportRatio === "9:16" ? "720×1280" : exportRatio === "1:1" ? "900×900" : "1280×720";
     const blob = await VirdaMediaExport.render(exportShots, (percent, elapsed) => {
