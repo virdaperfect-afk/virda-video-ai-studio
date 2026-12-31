@@ -42,7 +42,7 @@
     const subtitle = String(scene.subtitle || '').trim().slice(0, 500);
     if (subtitle) {
       ctx.font = '600 30px system-ui, sans-serif';
-      const words = subtitle.split(/\\s+/); let line = '', lines = [];
+      const words = subtitle.split(/\s+/); let line = '', lines = [];
       for (const word of words) {
         const candidate = line ? line + ' ' + word : word;
         if (ctx.measureText(candidate).width > w - 180 && line) { lines.push(line); line = word; }
