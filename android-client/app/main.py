@@ -585,7 +585,14 @@ async def production_output(run_id: str, task_id: str, output_index: int):
                 headers=headers,
             ) as upstream:
                 upstream.raise_for_status()
-                media_type = upstream.headers.get("content-type", "application/octet-stream").split(";")[0]
+                extension = Path(filename).suffix.lower()
+                media_types = {
+                    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                    ".webp": "image/webp", ".gif": "image/gif",
+                    ".mp4": "video/mp4", ".webm": "video/webm",
+                    ".mov": "video/quicktime", ".mkv": "video/x-matroska",
+                }
+                media_type = media_types.get(extension, "application/octet-stream")
                 content_length = upstream.headers.get("content-length")
                 if content_length and content_length.isdigit() and int(content_length) > max_bytes:
                     raise HTTPException(413, "Файл результата превышает лимит 200 МБ")
