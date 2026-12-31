@@ -102,6 +102,17 @@ const VirdaOffline = (() => {
     });
     return true;
   }
+  async function deleteShot(shotId) {
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['shot_images', 'shots'], 'readwrite');
+      watchTransaction(tx, reject);
+      tx.objectStore('shot_images').delete(shotId);
+      tx.objectStore('shots').delete(shotId);
+      tx.oncomplete = resolve;
+    });
+    return true;
+  }
   const id=()=>crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   async function seed(){if((await all('projects')).length)return;const pid=id(),now=Date.now()/1000;await put('projects',{id:pid,title:'Мой первый фильм',description:'Локальный проект Virda',created_at:now});await put('shots',{id:id(),project_id:pid,title:'Первая сцена',prompt:'Кинематографичный общий план горного озера на рассвете, мягкий туман, плавная камера',duration:5,aspect_ratio:'16:9',created_at:now});}
   async function route(url,opts={}) {
@@ -112,7 +123,7 @@ const VirdaOffline = (() => {
     if(url==='/api/projects' && method==='POST'){const p={id:id(),title:body.title,description:body.description||'',created_at:Date.now()/1000};return put('projects',p);}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/shots$/))){const pid=m[1];if(method==='GET')return (await all('shots')).filter(s=>s.project_id===pid).sort((a,b)=>(a.position??0)-(b.position??0)||a.created_at-b.created_at);if(method==='POST'){const existing=(await all('shots')).filter(s=>s.project_id===pid);const s={...body,transition:body.transition||'cut',id:id(),project_id:pid,position:existing.reduce((n,x)=>Math.max(n,x.position??-1),-1)+1,created_at:Date.now()/1000};return put('shots',s);}}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/shots\/order$/)) && method==='PUT'){const pid=m[1],shots=(await all('shots')).filter(s=>s.project_id===pid);if(!Array.isArray(body.shot_ids)||body.shot_ids.length!==shots.length||new Set(body.shot_ids).size!==shots.length||body.shot_ids.some(sid=>!shots.some(s=>s.id===sid)))throw new Error('Список должен содержать все сцены проекта ровно по одному разу');for(let i=0;i<body.shot_ids.length;i++){const shot=shots.find(s=>s.id===body.shot_ids[i]);await put('shots',{...shot,position:i});}return {saved:true,shot_ids:body.shot_ids};}
-    if((m=url.match(/^\/api\/shots\/([^/]+)$/))){const sid=m[1];if(method==='GET')return get('shots',sid);if(method==='PUT'){const old=await get('shots',sid);if(!old)throw new Error('Сцена не найдена');return put('shots',{...old,...body,id:sid});}if(method==='DELETE'){await del('shot_images',sid);await del('shots',sid);return {deleted:true};}}
+    if((m=url.match(/^\/api\/shots\/([^/]+)$/))){const sid=m[1];if(method==='GET')return get('shots',sid);if(method==='PUT'){const old=await get('shots',sid);if(!old)throw new Error('Сцена не найдена');return put('shots',{...old,...body,id:sid});}if(method==='DELETE'){await deleteShot(sid);return {deleted:true};}}
     if((m=url.match(/^\/api\/projects\/([^/]+)\/production\/start$/)) && method==='POST'){
       const pid=m[1],shots=(await all('shots')).filter(s=>s.project_id===pid);if(!shots.length)throw new Error('В проекте пока нет сцен');
       const rid=id(),now=Date.now()/1000,tasks=[];for(const s of shots)tasks.push({id:id(),shot_id:s.id,title:s.title,status:'waiting_engine',attempts:0,outputs:[],error:'Локальный видеодвижок ещё не установлен'});
