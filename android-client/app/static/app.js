@@ -18,12 +18,23 @@ function renderTimeline(shots){
   shots.forEach((shot,index)=>{
     const seconds=Math.max(1,Math.min(60,Number(shot.duration)||5));
     const width=Math.max(9,seconds/Math.max(total,1)*100);
-    const clip=document.createElement("button");clip.type="button";clip.className="timeline-clip";clip.style.flexBasis=width+"%";clip.title=shot.title+" · "+seconds+" сек";clip.innerHTML='<b></b><small></small>';clip.querySelector("b").textContent=String(index+1).padStart(2,"0")+" · "+shot.title;clip.querySelector("small").textContent=seconds+" сек";clip.onclick=()=>openShot(shot);video.append(clip);
-    const caption=document.createElement("button");caption.type="button";caption.className="timeline-clip subtitle-clip";caption.style.flexBasis=width+"%";caption.title=shot.subtitle||"Субтитр не задан";caption.textContent=shot.subtitle||"—";caption.onclick=()=>openShot(shot);subtitles.append(caption);
+    const clip=document.createElement("button");clip.type="button";clip.draggable=true;clip.className="timeline-clip";clip.style.flexBasis=width+"%";clip.title=shot.title+" · "+seconds+" сек";clip.innerHTML='<b></b><small></small>';clip.querySelector("b").textContent=String(index+1).padStart(2,"0")+" · "+shot.title;clip.querySelector("small").textContent=seconds+" сек";clip.onclick=()=>openShot(shot);clip.ondragstart=event=>{event.dataTransfer.setData("text/plain",shot.id);event.dataTransfer.effectAllowed="move"};clip.ondragover=event=>{event.preventDefault();clip.classList.add("timeline-drop-target")};clip.ondragleave=()=>clip.classList.remove("timeline-drop-target");clip.ondrop=async event=>{event.preventDefault();clip.classList.remove("timeline-drop-target");const dragged=event.dataTransfer.getData("text/plain");if(dragged&&dragged!==shot.id)await moveShot(dragged,shot.id)};video.append(clip);
+    const caption=document.createElement("button");caption.type="button";caption.className="timeline-clip subtitle-clip";caption.style.flexBasis=width+"%";caption.title=shot.subtitle||"Субтитр не задан";caption.textContent=shot.subtitle||"—";caption.onclick=()=>openShot(shot);caption.draggable=true;caption.ondragstart=event=>{event.dataTransfer.setData("text/plain",shot.id);event.dataTransfer.effectAllowed="move"};caption.ondragover=event=>event.preventDefault();caption.ondrop=async event=>{event.preventDefault();const dragged=event.dataTransfer.getData("text/plain");if(dragged&&dragged!==shot.id)await moveShot(dragged,shot.id)};subtitles.append(caption);
   });
   audio.innerHTML="";
   const music=$("filmSoundtrack")?.files?.[0];
   const audioClip=document.createElement("div");audioClip.className="timeline-audio-clip";audioClip.textContent=music?"♫ "+music.name+" · повтор на протяжении фильма":"♫ Музыкальная дорожка · не добавлена";audio.append(audioClip);
+}
+async function moveShot(sourceId,targetId){
+  if(!currentProject)return;
+  try{
+    const shots=await api(`/api/projects/${currentProject.id}/shots`);
+    const from=shots.findIndex(s=>s.id===sourceId),to=shots.findIndex(s=>s.id===targetId);
+    if(from<0||to<0)return;
+    const [moved]=shots.splice(from,1);shots.splice(to,0,moved);
+    await api(`/api/projects/${currentProject.id}/shots/order`,{method:"PUT",body:JSON.stringify({shot_ids:shots.map(s=>s.id)})});
+    await renderStudio();toast("Порядок сцен сохранён");
+  }catch(error){toast("Не удалось переставить сцены: "+error.message)}
 }
 async function renderStudio(){if(!currentProject)return;$("projectTitle").textContent=currentProject.title;const shots=await api(`/api/projects/${currentProject.id}/shots`);$("sceneCount").textContent=`${shots.length} сцен`;renderTimeline(shots);const wrap=$("shots");wrap.innerHTML="";shots.forEach((s,i)=>{const el=document.createElement("article");el.className="shot";el.innerHTML=`<div class="shot-top"><span class="shot-num">СЦЕНА ${String(i+1).padStart(2,"0")}</span><span class="pill"></span></div><h3></h3><p></p><div class="shot-actions"><button class="small-btn generate">▶ Генерировать</button><button class="small-btn edit">Настроить</button><button class="small-btn delete">Удалить</button></div><div class="message"></div>`;el.querySelector(".pill").textContent=`${s.duration} сек · ${s.aspect_ratio}`;el.querySelector("h3").textContent=s.title;el.querySelector("p").textContent=s.prompt;if(s.image_name){const imageTag=document.createElement("div");imageTag.className="image-indicator";imageTag.textContent="✓ Ключевой кадр: "+s.image_name;el.append(imageTag)}el.querySelector(".generate").onclick=()=>generateShot(s,el);el.querySelector(".edit").onclick=()=>openShot(s);el.querySelector(".delete").onclick=async()=>{if(confirm("Удалить сцену?")){await api(`/api/shots/${s.id}`,{method:"DELETE"});renderStudio()}};wrap.append(el)});await refreshProduction()}
 let activeRun=null,productionTimer=null;
