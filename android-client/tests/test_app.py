@@ -134,7 +134,8 @@ def test_offline_animatic_export_is_present():
     assert "MediaRecorder" in exporter
     assert "captureStream" in exporter
     assert "createMediaStreamDestination" in exporter
-    assert "audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset))" in exporter
+    assert "for (const {source,startOffset} of audioSources)" in exporter
+    assert "source.start(audioContext.currentTime+startOffset)" in exporter
 
 
 def test_service_worker_does_not_cache_api_responses():
@@ -559,7 +560,7 @@ def test_export_checks_cancellation_after_recorder_starts_before_audio_playback(
     start = exporter.index("recorder.start(1000);")
     started = exporter.index("recorderStarted = true;", start)
     abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", started)
-    audio_start = exporter.index("audioSources.forEach(({source,startOffset})=>source.start", abort_check)
+    audio_start = exporter.index("source.start(audioContext.currentTime+startOffset)", abort_check)
     assert start < started < abort_check < audio_start
 
 
