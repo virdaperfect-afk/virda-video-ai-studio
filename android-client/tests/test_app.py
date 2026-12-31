@@ -243,3 +243,17 @@ def test_scene_transition_is_saved_and_validated():
             "title": "Переход", "prompt": "Проверка плавного перехода", "transition": "wipe"
         })
         assert invalid.status_code == 422
+
+
+def test_soundtrack_volume_and_start_offset_controls_are_wired_to_export():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app/static/index.html").read_text(encoding="utf-8")
+    app_js = (root / "app/static/app.js").read_text(encoding="utf-8")
+    export_js = (root / "app/static/media-export.js").read_text(encoding="utf-8")
+    assert 'id="musicVolume"' in html
+    assert 'id="musicStart"' in html
+    assert 'audioSettings' in app_js
+    assert 'audioSettings.volume' in export_js
+    assert 'audioSettings.startOffset' in export_js
+    assert 'audioGain.gain.value' in export_js
