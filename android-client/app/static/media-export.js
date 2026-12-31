@@ -146,6 +146,7 @@
     let recordedBytes = 0, outputBlob = null;
     let failure = null, stopResolve;
     const stopped = new Promise(resolve => { stopResolve = resolve; });
+    let recorderStarted = false;
     recorder.ondataavailable = event => {
       if (failure || !event.data || !event.data.size) return;
       recordedBytes += event.data.size;
@@ -166,6 +167,7 @@
     try {
       if (signal?.aborted) throw new Error('Экспорт отменён.');
       recorder.start(1000);
+      recorderStarted = true;
       audioSources.forEach(({source,startOffset})=>source.start(audioContext.currentTime+startOffset));
       for (let i = 0; i < shots.length; i++) {
         if (signal?.aborted) throw new Error('Экспорт отменён.');
@@ -224,8 +226,8 @@
       onProgress(100, Math.round((performance.now() - start) / 1000));
       return outputBlob;
     } catch (error) {
-      if (recorder.state !== 'inactive') { try { recorder.stop(); } catch (_) {} }
-      try { await stopped; } catch (_) {}
+      if (recorderStarted && recorder.state !== 'inactive') { try { recorder.stop(); } catch (_) {} }
+      if (recorderStarted) { try { await stopped; } catch (_) {} }
       throw error;
     } finally {
       // Drop references to recorded chunks on success, cancellation, and failure.
