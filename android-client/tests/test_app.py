@@ -94,6 +94,24 @@ def test_director_tab_is_present():
 
 
 
+def test_scene_subtitles_are_persisted_and_exported():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "app" / "static" / "index.html").read_text()
+    exporter = (root / "app" / "static" / "media-export.js").read_text()
+    assert 'id="shotSubtitle"' in html
+    assert "subtitle TEXT NOT NULL DEFAULT" in (root / "app" / "main.py").read_text()
+    assert "scene.subtitle" in exporter
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        response = client.post(f"/api/projects/{project_id}/shots", json={
+            "title": "Диалог", "prompt": "Два героя встречаются", "subtitle": "Я тебя ждал."
+        })
+        assert response.status_code == 200
+        shot_id = response.json()["id"]
+        saved = client.get(f"/api/projects/{project_id}/shots").json()
+        assert next(s for s in saved if s["id"] == shot_id)["subtitle"] == "Я тебя ждал."
+
+
 def test_offline_animatic_export_is_present():
     root = Path(__file__).resolve().parents[1]
     html = (root / "app" / "static" / "index.html").read_text()
