@@ -551,3 +551,13 @@ def test_export_does_not_wait_for_stop_event_when_recorder_start_fails():
     catch_block = exporter.index("} catch (error) {", set_started)
     guarded_wait = exporter.index("if (recorderStarted) { try { await stopped; }", catch_block)
     assert started_flag < start_call < set_started < guarded_wait
+
+
+def test_export_checks_cancellation_after_recorder_starts_before_audio_playback():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    start = exporter.index("recorder.start(1000);")
+    started = exporter.index("recorderStarted = true;", start)
+    abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", started)
+    audio_start = exporter.index("audioSources.forEach(({source,startOffset})=>source.start", abort_check)
+    assert start < started < abort_check < audio_start
