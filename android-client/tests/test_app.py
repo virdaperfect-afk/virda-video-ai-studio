@@ -389,3 +389,12 @@ def test_audio_export_limits_payload_before_decoding():
     assert "if (totalAudioBytes > maxTotalAudioBytes)" in renderer
     assert renderer.index("if (totalAudioBytes > maxTotalAudioBytes)") < renderer.index("decodeAudioData")
     assert renderer.index("if (totalAudioBytes > maxTotalAudioBytes)") < renderer.index("canvas.captureStream(FPS)")
+
+
+def test_export_checks_abort_before_allocating_browser_resources():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    render_start = renderer.index("async function render(")
+    early_abort = renderer.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", render_start)
+    capability_check = renderer.index("HTMLCanvasElement.prototype.captureStream", render_start)
+    assert early_abort < capability_check
