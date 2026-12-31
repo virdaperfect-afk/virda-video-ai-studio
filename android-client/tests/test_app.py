@@ -388,3 +388,4 @@ def test_audio_export_limits_payload_before_decoding():
     assert "const maxTotalAudioBytes = 80 * 1024 * 1024;" in renderer
     assert "if (totalAudioBytes > maxTotalAudioBytes)" in renderer
     assert renderer.index("if (totalAudioBytes > maxTotalAudioBytes)") < renderer.index("decodeAudioData")
+    assert renderer.index("if (totalAudioBytes > maxTotalAudioBytes)") < renderer.index("canvas.captureStream(FPS)")
