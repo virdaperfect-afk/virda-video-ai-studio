@@ -444,7 +444,7 @@ def test_scene_plan_rejects_more_than_thirty_scenes():
 def test_dashboard_serves_cyberpunk_ui():
     response = TestClient(app).get("/")
     assert response.status_code == 200
-    assert "VIRDA // Creator OS" in response.text
+    assert "VIRDA // Video AI Studio" in response.text
     assert "style.css" in response.text
 
 
