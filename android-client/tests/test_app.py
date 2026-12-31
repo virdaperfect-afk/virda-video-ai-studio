@@ -641,3 +641,12 @@ def test_offline_export_request_checks_abort_after_local_scene_read():
     api_helper = app_js[api_start:api_end]
     assert "const result=await VirdaOffline.route(url,opts)" in api_helper
     assert 'if(opts.signal?.aborted) throw new Error("Экспорт отменён."); return result;' in api_helper
+
+
+def test_service_worker_cache_version_refreshes_offline_app_shell():
+    root = Path(__file__).resolve().parents[1]
+    static = root / "app" / "static"
+    sw = (static / "sw.js").read_text(encoding="utf-8")
+    assert 'const CACHE = "virda-video-offline-v6";' in sw
+    for asset in ["/static/app.js", "/static/offline-store.js", "/static/media-export.js"]:
+        assert asset in sw
