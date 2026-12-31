@@ -601,3 +601,12 @@ def test_export_frame_wait_is_interruptible_by_abort_signal():
     assert "cancelAnimationFrame(frameId)" in helper
     assert "reject(new Error('Экспорт отменён.'))" in helper
     assert "await waitForFrame(signal);" in exporter
+
+
+def test_export_checks_cancellation_immediately_after_loading_each_scene_image():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    read_image = app_js.index("const imageBlob = await VirdaOffline.getShotImage(shot.id);")
+    abort_check = app_js.index('if (exportController.signal.aborted) throw new Error("Экспорт отменён.");', read_image)
+    image_size_check = app_js.index("if (imageBlob) {", abort_check)
+    assert read_image < abort_check < image_size_check
