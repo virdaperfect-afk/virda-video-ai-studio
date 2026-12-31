@@ -540,3 +540,14 @@ def test_export_checks_cancellation_after_reading_audio_file_before_decode():
     abort_check = exporter.index("if (signal?.aborted) throw new Error('Экспорт отменён.');", read_audio)
     decode_audio = exporter.index("await audioContext.decodeAudioData(audioData)", read_audio)
     assert read_audio < abort_check < decode_audio
+
+
+def test_export_does_not_wait_for_stop_event_when_recorder_start_fails():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    started_flag = exporter.index("let recorderStarted = false;")
+    start_call = exporter.index("recorder.start(1000);")
+    set_started = exporter.index("recorderStarted = true;", start_call)
+    catch_block = exporter.index("} catch (error) {", set_started)
+    guarded_wait = exporter.index("if (recorderStarted) { try { await stopped; }", catch_block)
+    assert started_flag < start_call < set_started < guarded_wait
