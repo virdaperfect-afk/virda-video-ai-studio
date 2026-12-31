@@ -137,8 +137,8 @@
     }
     const chunks = [], bitmaps = [];
     let recordedBytes = 0;
-    let failure = null, stopResolve, stopReject;
-    const stopped = new Promise((resolve, reject) => { stopResolve = resolve; stopReject = reject; });
+    let failure = null, stopResolve;
+    const stopped = new Promise(resolve => { stopResolve = resolve; });
     recorder.ondataavailable = event => {
       if (!event.data || !event.data.size) return;
       recordedBytes += event.data.size;
