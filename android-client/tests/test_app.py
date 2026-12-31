@@ -591,3 +591,13 @@ def test_export_rejects_audio_tracks_starting_at_or_after_film_end():
     allocation = exporter.index("const canvas = document.createElement('canvas')", check)
     assert validation < check < allocation
     assert "должно быть раньше окончания фильма" in exporter
+
+
+def test_export_frame_wait_is_interruptible_by_abort_signal():
+    root = Path(__file__).resolve().parents[1]
+    exporter = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    helper = exporter[exporter.index("function waitForFrame(signal)"):exporter.index("function drawFrame", exporter.index("function waitForFrame(signal)"))]
+    assert "signal?.addEventListener('abort', onAbort, {once:true})" in helper
+    assert "cancelAnimationFrame(frameId)" in helper
+    assert "reject(new Error('Экспорт отменён.'))" in helper
+    assert "await waitForFrame(signal);" in exporter
