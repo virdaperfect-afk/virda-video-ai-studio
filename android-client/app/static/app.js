@@ -146,6 +146,35 @@ $("checkBrain")?.addEventListener("click", refreshBrainStatus);
 refreshBrainStatus();
 
 
+
+let voiceRecorder=null,voiceStream=null,voiceChunks=[];
+$("recordVoice")?.addEventListener("click",async()=>{
+  const status=$("voiceRecordStatus"), start=$("recordVoice"), stop=$("stopVoice");
+  try{
+    if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Запись микрофона не поддерживается этим браузером.");
+    voiceStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(type=>MediaRecorder.isTypeSupported(type));
+    voiceRecorder=new MediaRecorder(voiceStream,mime?{mimeType:mime}:undefined);
+    voiceChunks=[];
+    voiceRecorder.ondataavailable=event=>{if(event.data?.size)voiceChunks.push(event.data)};
+    voiceRecorder.onerror=event=>{status.textContent="Ошибка записи: "+(event.error?.message||"неизвестная ошибка")};
+    voiceRecorder.onstop=()=>{
+      const blob=new Blob(voiceChunks,{type:voiceRecorder.mimeType||"audio/webm"});
+      const extension=blob.type.includes("mp4")?"m4a":"webm";
+      const file=new File([blob],`virda-voiceover-${new Date().toISOString().replace(/[:.]/g,"-")}.${extension}`,{type:blob.type});
+      const transfer=new DataTransfer();transfer.items.add(file);$("filmVoiceTrack").files=transfer.files;
+      $("filmVoiceTrack").dispatchEvent(new Event("change",{bubbles:true}));
+      status.textContent=`Запись готова · ${Math.round(blob.size/1024)} КБ · добавлена в дорожку голоса`;
+      voiceStream?.getTracks().forEach(track=>track.stop());voiceStream=null;
+      start.disabled=false;stop.disabled=true;
+    };
+    voiceRecorder.start(250);
+    start.disabled=true;stop.disabled=false;status.textContent="Идёт запись с микрофона…";
+  }catch(error){voiceStream?.getTracks().forEach(track=>track.stop());voiceStream=null;start.disabled=false;stop.disabled=true;status.textContent=error.message||"Не удалось начать запись."}
+});
+$("stopVoice")?.addEventListener("click",()=>{
+  if(voiceRecorder&&voiceRecorder.state!=="inactive")voiceRecorder.stop();
+});
 $("filmSoundtrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
 $("filmVoiceTrack")?.addEventListener("change",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));});
 ["musicVolume","musicStart","voiceVolume","voiceStart"].forEach(id=>$(id)?.addEventListener("input",async()=>{if(currentProject)renderTimeline(await api(`/api/projects/${currentProject.id}/shots`));}));
