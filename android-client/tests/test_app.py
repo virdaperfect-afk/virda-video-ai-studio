@@ -319,3 +319,12 @@ def test_video_export_supports_landscape_portrait_and_square_formats():
     assert "aspectRatio === '9:16' ? [720,1280]" in exporter
     assert "aspectRatio === '1:1' ? [900,900]" in exporter
     assert "drawFrame(ctx, shot, bitmap, i, shots.length, elapsed / sceneMs, width, height)" in exporter
+
+
+def test_export_frame_preparation_is_sequential_and_cancellable():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "for (let index = 0; index < shots.length; index++)" in app_js
+    assert "if (exportController.signal.aborted) throw new Error(\"Экспорт отменён.\")" in app_js
+    assert "Подготовка кадров:" in app_js
+    assert "await VirdaOffline.getShotImage(shot.id)" in app_js
