@@ -476,3 +476,12 @@ def test_export_handles_recorder_errors_without_early_rejected_stop_promise():
     assert "stopReject" not in error_handler
     assert "recorder.onstop = () => stopResolve();" in renderer
     assert "if (failure) throw failure;" in renderer
+
+
+def test_export_stop_promise_only_resolves_after_recorder_stops():
+    root = Path(__file__).resolve().parents[1]
+    renderer = (root / "app" / "static" / "media-export.js").read_text(encoding="utf-8")
+    assert "let failure = null, stopResolve;" in renderer
+    assert "new Promise(resolve => { stopResolve = resolve; })" in renderer
+    assert "stopReject" not in renderer
+    assert "recorder.onstop = () => stopResolve();" in renderer
