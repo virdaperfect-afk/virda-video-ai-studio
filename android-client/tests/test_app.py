@@ -361,3 +361,12 @@ def test_export_cancellation_is_checked_during_audio_preparation():
     audio_decode = exporter.index("await audioContext.decodeAudioData", audio_loop)
     assert exporter.index("if (signal?.aborted)", audio_loop) < audio_decode
     assert "if (signal?.aborted) throw new Error('Экспорт отменён.');" in exporter[audio_decode:]
+
+
+def test_export_limits_scene_and_total_image_payload_sizes():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "const maxSceneImageBytes = 30 * 1024 * 1024" in app_js
+    assert "const maxProjectImageBytes = 100 * 1024 * 1024" in app_js
+    assert "imageBlob.size > maxSceneImageBytes" in app_js
+    assert "totalImageBytes > maxProjectImageBytes" in app_js
