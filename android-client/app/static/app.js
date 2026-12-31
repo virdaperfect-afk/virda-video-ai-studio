@@ -202,9 +202,11 @@ $("exportFilm")?.addEventListener("click", async () => {
     const soundtrack = $("filmSoundtrack")?.files?.[0] || null;
     const audioSettings = {music:{volume:Number($("musicVolume")?.value ?? 70),startOffset:Number($("musicStart")?.value ?? 0)},voice:{volume:Number($("voiceVolume")?.value ?? 100),startOffset:Number($("voiceStart")?.value ?? 0)}};
     const voiceTrack = $("filmVoiceTrack")?.files?.[0] || null;
+    const exportRatio = $("exportRatio")?.value || "16:9";
+    const dimensions = exportRatio === "9:16" ? "720×1280" : exportRatio === "1:1" ? "900×900" : "1280×720";
     const blob = await VirdaMediaExport.render(exportShots, (percent, elapsed) => {
-      status.textContent = `Рендер: ${percent}% · ${elapsed} сек. · 1280×720 · WebM`;
-    }, {music:soundtrack,voice:voiceTrack}, audioSettings, exportController.signal);
+      status.textContent = `Рендер: ${percent}% · ${elapsed} сек. · ${dimensions} · WebM`;
+    }, {music:soundtrack,voice:voiceTrack}, audioSettings, exportController.signal, exportRatio);
     const url = URL.createObjectURL(blob), link = document.createElement("a");
     const safeTitle = (currentProject.title || "virda-film").replace(/[^\p{L}\p{N}-]+/gu, "-").slice(0, 40);
     link.href = url; link.download = `${safeTitle || "virda-film"}.webm`;
