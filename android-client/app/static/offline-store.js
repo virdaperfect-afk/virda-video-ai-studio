@@ -79,12 +79,22 @@ const VirdaOffline = (() => {
     return row ? row.blob : null;
   }
   async function removeShotImage(shotId) {
-    await del('shot_images', shotId);
-    const shot = await get('shots', shotId);
-    if (shot) {
-      delete shot.image_name; delete shot.image_type; delete shot.image_size;
-      await put('shots', shot);
-    }
+    const db = await open();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['shot_images', 'shots'], 'readwrite');
+      watchTransaction(tx, reject);
+      tx.objectStore('shot_images').delete(shotId);
+      const request = tx.objectStore('shots').get(shotId);
+      request.onsuccess = () => {
+        const shot = request.result;
+        if (shot) {
+          delete shot.image_name; delete shot.image_type; delete shot.image_size;
+          tx.objectStore('shots').put(shot);
+        }
+      };
+      request.onerror = () => reject(request.error);
+      tx.oncomplete = resolve;
+    });
     return true;
   }
   const id=()=>crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
