@@ -221,6 +221,8 @@
       try { await stopped; } catch (_) {}
       throw error;
     } finally {
+      // Drop references to recorded chunks on success, cancellation, and failure.
+      chunks.length = 0;
       bitmaps.forEach(bitmap => { if (bitmap.close) bitmap.close(); });
       audioSources.forEach(({source})=>{try{source.stop()}catch(_){}});
       stream.getTracks().forEach(track => track.stop());
