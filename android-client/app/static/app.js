@@ -52,8 +52,33 @@ async function restoreProjectAudio(projectId){
 }
 async function renderStudio(){if(!currentProject){$("projectTitle").textContent="Нет выбранного проекта";$("sceneCount").textContent="0 сцен";renderTimeline([]);$("shots").innerHTML="";$("productionStatus").textContent="Создай проект, чтобы начать работу.";return;}$("projectTitle").textContent=currentProject.title;const shots=await api(`/api/projects/${currentProject.id}/shots`);await restoreProjectAudio(currentProject.id);$("sceneCount").textContent=`${shots.length} сцен`;renderTimeline(shots);const wrap=$("shots");wrap.innerHTML="";shots.forEach((s,i)=>{const el=document.createElement("article");el.className="shot";el.innerHTML=`<div class="shot-top"><span class="shot-num">СЦЕНА ${String(i+1).padStart(2,"0")}</span><span class="pill"></span></div><h3></h3><p></p><div class="shot-actions"><button class="small-btn generate">▶ Генерировать</button><button class="small-btn edit">Настроить</button><button class="small-btn delete">Удалить</button></div><div class="message"></div>`;el.querySelector(".pill").textContent=`${s.duration} сек · ${s.aspect_ratio}`;el.querySelector("h3").textContent=s.title;el.querySelector("p").textContent=s.prompt;if(s.image_name){const imageTag=document.createElement("div");imageTag.className="image-indicator";imageTag.textContent="✓ Ключевой кадр: "+s.image_name;el.append(imageTag)}el.querySelector(".generate").onclick=()=>generateShot(s,el);el.querySelector(".edit").onclick=()=>openShot(s);el.querySelector(".delete").onclick=async()=>{if(confirm("Удалить сцену?")){await api(`/api/shots/${s.id}`,{method:"DELETE"});renderStudio()}};wrap.append(el)});await refreshProduction()}
 let activeRun=null,productionTimer=null;
-async function refreshProduction(){if(!currentProject)return;try{const run=await api(`/api/projects/${currentProject.id}/production/latest`);if(!run){$("productionStatus").textContent="Автономный режим готов к запуску.";return}activeRun=run.id;const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=run.status==="waiting_engine"?`План сохранён локально · ${run.tasks.length} сцен ожидают установки видеодвижка.`:`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(["queued","running"].includes(run.status))startProductionPolling()}catch(e){$("productionStatus").textContent=e.message}}
-function startProductionPolling(){if(productionTimer)clearInterval(productionTimer);productionTimer=setInterval(async()=>{if(!activeRun)return;try{const run=await api(`/api/production/${activeRun}`);const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(!["queued","running"].includes(run.status)){clearInterval(productionTimer);productionTimer=null}}catch(e){$("productionStatus").textContent=e.message}},6000)}
+function renderProductionOutputs(run){
+  const host=$("productionOutputs");if(!host)return;host.innerHTML="";
+  const results=[];
+  for(const task of (run?.tasks||[])){
+    let outputs=task.outputs||[];
+    if(typeof outputs==="string"){try{outputs=JSON.parse(outputs)}catch{outputs=[]}}
+    if(!Array.isArray(outputs))continue;
+    outputs.forEach((file,index)=>{if(file&&typeof file.filename==="string")results.push({task,file,index})});
+  }
+  if(!results.length){host.textContent="Готовые файлы ComfyUI появятся здесь после завершения генерации.";return}
+  const heading=document.createElement("h3");heading.textContent="Результаты генерации";host.append(heading);
+  results.forEach(({task,file,index})=>{
+    const url=`/api/production/${encodeURIComponent(run.id)}/outputs/${encodeURIComponent(task.id)}/${index}`;
+    const card=document.createElement("article");card.className="production-output";
+    const title=document.createElement("p");title.textContent=task.title||file.filename;card.append(title);
+    const ext=file.filename.split(".").pop().toLowerCase();
+    if(["mp4","webm","mov","mkv"].includes(ext)){
+      const video=document.createElement("video");video.controls=true;video.preload="metadata";video.src=url;card.append(video);
+    }else if(["png","jpg","jpeg","webp","gif"].includes(ext)){
+      const image=document.createElement("img");image.loading="lazy";image.alt=task.title||file.filename;image.src=url;card.append(image);
+    }
+    const link=document.createElement("a");link.href=url;link.textContent="Открыть / сохранить файл";link.target="_blank";link.rel="noopener";card.append(link);
+    host.append(card);
+  });
+}
+async function refreshProduction(){if(!currentProject)return;try{const run=await api(`/api/projects/${currentProject.id}/production/latest`);if(!run){$("productionStatus").textContent="Автономный режим готов к запуску.";return}activeRun=run.id;renderProductionOutputs(run);const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=run.status==="waiting_engine"?`План сохранён локально · ${run.tasks.length} сцен ожидают установки видеодвижка.`:`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(["queued","running"].includes(run.status))startProductionPolling()}catch(e){$("productionStatus").textContent=e.message}}
+function startProductionPolling(){if(productionTimer)clearInterval(productionTimer);productionTimer=setInterval(async()=>{if(!activeRun)return;try{const run=await api(`/api/production/${activeRun}`);renderProductionOutputs(run);const done=run.tasks.filter(t=>t.status==="completed").length;const failed=run.tasks.filter(t=>t.status==="failed").length;$("productionStatus").textContent=`Производство: ${run.status} · ${done}/${run.tasks.length} сцен готово · ${run.progress}%${failed?` · Ошибок: ${failed}`:""}`;if(!["queued","running"].includes(run.status)){clearInterval(productionTimer);productionTimer=null}}catch(e){$("productionStatus").textContent=e.message}},6000)}
 $("startProduction").onclick=async()=>{if(!currentProject)return;const b=$("startProduction");b.disabled=true;try{const run=await api(`/api/projects/${currentProject.id}/production/start`,{method:"POST"});activeRun=run.id;await refreshProduction();startProductionPolling();toast("План производства сохранён. Генерация начнётся только после настройки видеодвижка; офлайн-сборка доступна отдельно.")}catch(e){$("productionStatus").textContent=e.message}finally{b.disabled=false}};
 let editing=null;
 let removeImageRequested=false;
