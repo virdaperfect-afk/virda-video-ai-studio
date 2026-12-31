@@ -11,10 +11,14 @@ if 'VIRDA_BRIDGE_TOKEN=' not in text:
     with p.open('a') as f:
         if text and not text.endswith('\n'): f.write('\n')
         f.write('VIRDA_BRIDGE_TOKEN='+token+'\n')
-    p.chmod(0o600)
     print('BRIDGE_TOKEN_CREATED=YES')
 else:
     print('BRIDGE_TOKEN_CREATED=NO (existing token retained)')
+# Protect both newly-created and pre-existing credentials.
+try:
+    p.chmod(0o600)
+except OSError as exc:
+    raise SystemExit(f'Cannot secure .env permissions: {exc}')
 print('Token stays in .env; do not share it.')
 PY
 python - <<'PY'
