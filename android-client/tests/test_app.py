@@ -197,3 +197,30 @@ def test_database_enables_foreign_keys_and_closes_connections():
         assert con.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     with pytest.raises(Exception):
         con.execute("SELECT 1")
+
+
+def test_scene_order_can_be_rearranged_and_is_persisted():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        first = client.post(f"/api/projects/{project_id}/shots", json={
+            "title": "Первая", "prompt": "Описание первой сцены"
+        }).json()
+        second = client.post(f"/api/projects/{project_id}/shots", json={
+            "title": "Вторая", "prompt": "Описание второй сцены"
+        }).json()
+        before = client.get(f"/api/projects/{project_id}/shots").json()
+        assert [s["id"] for s in before[-2:]] == [first["id"], second["id"]]
+        ordered = [second["id"], first["id"]] + [s["id"] for s in before[:-2]]
+        response = client.put(f"/api/projects/{project_id}/shots/order", json={"shot_ids": ordered})
+        assert response.status_code == 200
+        after = client.get(f"/api/projects/{project_id}/shots").json()
+        assert [s["id"] for s in after[:2]] == [second["id"], first["id"]]
+
+
+def test_scene_order_rejects_missing_or_duplicate_ids():
+    with TestClient(main.app) as client:
+        project_id = client.get("/api/projects").json()[0]["id"]
+        shots = client.get(f"/api/projects/{project_id}/shots").json()
+        response = client.put(f"/api/projects/{project_id}/shots/order",
+                              json={"shot_ids": [shots[0]["id"], shots[0]["id"]]})
+        assert response.status_code == 400
