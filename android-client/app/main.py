@@ -1,6 +1,6 @@
 from __future__ import annotations
 import asyncio, json, os, sqlite3, time, uuid
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 import httpx
 from urllib.parse import urlsplit
@@ -12,7 +12,25 @@ from app.bridge import router as bridge_router, init_bridge_db
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("VIRDA_DB", str(BASE.parent / "virda.db")))
-app = FastAPI(title="Virda Video AI Studio", version="0.7.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _director_task
+    init_db()
+    init_bridge_db()
+    _director_task = asyncio.create_task(director_worker())
+    try:
+        yield
+    finally:
+        if _director_task:
+            _director_task.cancel()
+            try:
+                await _director_task
+            except asyncio.CancelledError:
+                pass
+            _director_task = None
+
+
+app = FastAPI(title="Virda Video AI Studio", version="0.7.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 app.include_router(bridge_router)
 
@@ -97,24 +115,6 @@ def normalize_local_llm_url(value: str) -> str:
         raise ValueError("Порт должен быть в диапазоне 1–65535")
     host = parsed.hostname.lower()
     return f"http://{host}:{port}" if port is not None else f"http://{host}"
-
-@app.on_event("startup")
-async def startup():
-    global _director_task
-    init_db()
-    init_bridge_db()
-    _director_task = asyncio.create_task(director_worker())
-
-@app.on_event("shutdown")
-async def shutdown():
-    global _director_task
-    if _director_task:
-        _director_task.cancel()
-        try:
-            await _director_task
-        except asyncio.CancelledError:
-            pass
-        _director_task = None
 
 async def director_worker():
     """Persistent, sequential production worker. GPU availability is external."""
